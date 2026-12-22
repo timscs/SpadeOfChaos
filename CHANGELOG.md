@@ -1,5 +1,10 @@
 # Quartet changelog
 
+## Windows v4
+
+- Compact Resume button and a five-choice resolution dropdown.
+- Clickable portraits, slap reactions and secret fireworks. See Controls.txt for controls.
+
 ## Windows v3 — 2026-12-22
 
 - Added General and Design tabs to a larger settings panel. The paintbrush opens Deck, Table and a live preview.

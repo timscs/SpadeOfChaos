@@ -4,9 +4,9 @@ using System.Linq;
 using V=Godot.Vector2;
 public partial class Main {
     bool design,musicMuted,choosing;
-    Vector2I[] sizes=Array.Empty<Vector2I>();
+
     Vector2I chosen;
-    int page;
+
     FileDialog picker;
     ImageTexture photo;
     bool usePhoto;
@@ -15,7 +15,7 @@ public partial class Main {
     void InitOptions(){
         musicMuted=cfg.GetValue("audio","musicMuted",false).AsBool();
         chosen=cfg.GetValue("display","size",Vector2I.Zero).AsVector2I();
-        if(chosen!=Vector2I.Zero&&DisplayModes.Read().Contains(chosen))Callable.From(ApplySize).CallDeferred();
+        if(chosen!=Vector2I.Zero&&DisplayModes.Sizes.Contains(chosen)&&DisplayModes.Fits(chosen))Callable.From(ApplySize).CallDeferred();
         picker=new FileDialog{Access=FileDialog.AccessEnum.Filesystem,FileMode=FileDialog.FileModeEnum.OpenFile,
             Title="Choose a table image",UseNativeDialog=true,Filters=new[]{"*.png,*.jpg,*.jpeg,*.webp ; Table images"}};
         AddChild(picker);
@@ -38,7 +38,7 @@ public partial class Main {
         if(import){feedback="Picture saved on this computer.";Save();}
     }
     void ApplySize(){
-        if(!DisplayModes.Read().Contains(chosen))return;
+        if(!DisplayModes.Sizes.Contains(chosen)||!DisplayModes.Fits(chosen))return;
         var window=GetWindow();
         int screen=window.CurrentScreen;
         window.Mode=Window.ModeEnum.Windowed;
@@ -92,17 +92,27 @@ public partial class Main {
         Button("Back to Settings",new V(720,722),330,()=>design=false,true);
     }
     static string SizeName(Vector2I size)=>size.X+" × "+size.Y;
-    void SizePage(){
-        Text("Resolution",new V(720,149),34,gold);
-        Text("Choose a game window size for this display",new V(720,202),18,soft);
-        for(int i=0;i<12&&page*12+i<sizes.Length;i++){
-            var size=sizes[page*12+i];
-            Button(SizeName(size),new V(584+i%2*272,270+i/2*64),248,()=>{
-                chosen=size;choosing=false;ApplySize();
-            },size==GetWindow().Size);
+    void Resolution(){
+        Text("Resolution",new V(574,482),20);
+        V field=new(806,482);
+        var size=GetWindow().Size;
+        Box(field,240,46,deep,10,choosing?gold:soft);
+        Text(DisplayModes.Sizes.Contains(size)?SizeName(size):"Custom",field+V.Left*14,19);
+        V tip=field+V.Right*93;
+        Line(tip+new V(-6,-3),tip+V.Down*3,gold,2);
+        Line(tip+new V(6,-3),tip+V.Down*3,gold,2);
+        if(!choosing){actions.Add((R(field,240,46),()=>choosing=true));return;}
+        actions.Clear();
+        actions.Add((new Rect2(0,0,1440,900),()=>choosing=false));
+        Box(new V(806,612),244,210,ink,10,gold);
+        int row=0;
+        foreach(var item in DisplayModes.Sizes){
+            V p=new(806,532+40*row++);
+            var hit=R(p,232,40);
+            bool fits=DisplayModes.Fits(item);
+            if(fits && hit.HasPoint(mouse))Box(p,232,40,"26515a",6);
+            Text(SizeName(item),p,19,!fits?"789096":item==size?gold:paper);
+            if(fits)actions.Add((hit,()=>{chosen=item;choosing=false;ApplySize();}));
         }
-        if(page>0)Button("Previous",new V(584,656),248,()=>page--);
-        if((page+1)*12<sizes.Length)Button("Next",new V(856,656),248,()=>page++);
-        Button("Back",new V(720,731),300,()=>choosing=false);
     }
 }

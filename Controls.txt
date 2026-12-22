@@ -15,7 +15,7 @@ F11 toggles full screen. Return to Main Menu asks before ending a match.
 General
   The top speaker mutes everything. The second mutes music only.
   Resolution sets the game window size and leaves full screen. It lists
-  monitor modes from 800 x 500 up to the current desktop dimensions.
+  five presets. Grey entries exceed your desktop size.
   At desktop size the window is borderless. Alt+F4 closes the game.
 
 Design
@@ -25,3 +25,11 @@ Design
   Table cycles through the built-in designs and your most recent picture.
   The game stores a copy as custom-table.png next to quartet.cfg in
   %APPDATA%\Godot\app_userdata\Quartet. The original file is untouched.
+
+Table extras
+  Click a portrait to slap the player and hear back in speech bubbles.
+  Press I during Hearts and click Take fireworks to refill five sticks.
+  Click a stick beside your hand. Move the mouse and press L to light it.
+  Flick the mouse and left-click to throw. The fuse lasts three seconds
+  from lighting, even if held. Settings pauses the fuse. Click an unlit
+  stick after it lands to pick it back up. These effects do not affect scores.

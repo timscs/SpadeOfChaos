@@ -35,7 +35,7 @@ public partial class Main : Node2D
         table=Math.Clamp(cfg.GetValue("look","table",0).AsInt32(),0,3);
         volume=Math.Clamp(cfg.GetValue("audio","volume",.8f).AsSingle(),0,1);
         mute=cfg.GetValue("audio","mute",false).AsBool();
-        AddChild(sound);
+        AddChild(sound); AddChild(effects);
         musicLevel=Math.Clamp(cfg.GetValue("audio","music",.28f).AsSingle(),0,1);
         AddChild(music); music.Stream=Sample("Lounge",true);
         AddChild(shuffle); shuffle.Stream=Sample("Shuffle",false);
@@ -83,7 +83,7 @@ public partial class Main : Node2D
     }
     void Gain(){
         float level=mute?0:volume;
-        sound.VolumeDb=shuffle.VolumeDb=Mathf.LinearToDb(Math.Max(.00001f,level));
+        effects.VolumeDb=sound.VolumeDb=shuffle.VolumeDb=Mathf.LinearToDb(Math.Max(.00001f,level));
         music.VolumeDb=Mathf.LinearToDb(Math.Max(.00001f,musicMuted?0f:level*musicLevel));
     }
     void Note(int i){
@@ -206,7 +206,7 @@ public partial class Main : Node2D
         if(shuffle.StreamPaused!=settings)shuffle.StreamPaused=settings;
         if(!settings)time+=dt;
         if(settings)return;
-        Talk(dt); delay-=dt;
+        UpdateToys(dt); Talk(dt); delay-=dt;
         if(delay>0)return;
         if(mode==Mode.Deal){
             if(dealt<52){dealt++; Note(0); delay=dealt==52?.24f:.056f;}
@@ -233,6 +233,7 @@ public partial class Main : Node2D
     }
     public override void _Input(InputEvent e){
         if(picker.Visible)return;
+        if(!settings&&mode!=Mode.Menu&&ToyInput(e))return;
         if(e is InputEventKey k&&k.Pressed&&!k.Echo){
             if(k.Keycode==Key.F10)Help();
             if(k.Keycode==Key.Escape){if(rules)Help();else if(settings&&choosing)choosing=false;else if(settings&&design)design=false;else Toggle();actions.Clear();}
@@ -270,9 +271,9 @@ public partial class Main : Node2D
     }
     void Dot(V p,float r,string color)=>DrawCircle(p,r,C(color),true,-1,true);
     void Line(V a,V b,string color,float width=2)=>DrawLine(a,b,C(color),width,true);
-    void Button(string s,V p,float w,Action click,bool primary=false,bool on=true){
-        var rect=R(p,w,50);bool hover=on&&rect.HasPoint(mouse);
-        Box(p,w,50,primary?(hover?"ffdf9d":gold):(hover?"26515a":deep),13,primary?gold:"527174");
+    void Button(string s,V p,float w,Action click,bool primary=false,bool on=true,int height=50){
+        var rect=R(p,w,height);bool hover=on&&rect.HasPoint(mouse);
+        Box(p,w,height,primary?(hover?"ffdf9d":gold):(hover?"26515a":deep),13,primary?gold:"527174");
         Text(s,p,20,!on?"769699":primary?ink:paper);
         if(on)actions.Add((rect,click));
     }
@@ -354,7 +355,9 @@ public partial class Main : Node2D
     }
     // Each portrait has its own silhouette, eye timing and mouth animation.
     void Face(int i,V p){
-        bool speaking=speaker==i&&talking>0;
+        bool struck=retort[i]>0;
+        bool speaking=struck||speaker==i&&talking>0;
+        if(struck)p.X+=18*MathF.Sin(55*retort[i])*Math.Max(0,(retort[i]-4.1f)/.4f);
         bool active=mode==Mode.Play&&game.Turn==i;
         string skin=new[]{"edac78","aa6247","f6bf97","cb8054"}[i];
         string hair=new[]{"68392c","301f2b","802f35","dcd0ae"}[i];
@@ -367,7 +370,7 @@ public partial class Main : Node2D
         if(i==1){Box(p+V.Up*29,61,19,"325462",8);Box(p+V.Up*21,79,6,gold,3);}
         else if(i==3){Dot(p+V.Up*25,16,hair);Dot(p+new V(16,-24),13,hair);}
         else for(int j=-2;j<=2;j++)Dot(p+new V(j*11,-23+j*(i==2?3:-2)),12,hair);
-        bool blink=(time+i*.81f)%(3.3f+i*.35f)<.13f;
+        bool blink=retort[i]>4.2f||(time+i*.81f)%(3.3f+i*.35f)<.13f;
         for(int s=-1;s<=1;s+=2){
             V eye=p+new V(13*s,1);
             if(blink)Line(eye+V.Left*6,eye+V.Right*6,ink,3);
@@ -380,7 +383,9 @@ public partial class Main : Node2D
         else DrawArc(p+V.Down*11,11,.72f,2.42f,20,C("66332a"),3,true);
     }
     void Bubble(int i,V p){
-        if(speaker!=i||talking<=0)return;
+        string comment=this.comment;
+        if(retort[i]>0)comment=insults[i][Math.Clamp((int)((4.5f-retort[i])/1.5f),0,2)];
+        else if(speaker!=i||talking<=0)return;
         int size=18;
         while(size>13&&font.GetStringSize(comment,HorizontalAlignment.Left,-1,size).X>226)size--;
         Box(p,244,44,paper,18); Text(comment,p,size,ink);
@@ -397,7 +402,7 @@ public partial class Main : Node2D
         Text("F10   Help      /      F11   Full screen      /      Esc   Settings",new V(720,811),17,soft);
     }
     void Home(){
-        mode=Mode.Menu; settings=rules=confirm=drag=false;
+        ClearToys();mode=Mode.Menu; settings=rules=confirm=drag=false;
         game=new();talking=0; sound.Stop(); shuffle.Stop();chat.Clear(); Save();
     }
     void Options(){
@@ -430,17 +435,13 @@ public partial class Main : Node2D
             return;
         }
         if(design){DesignPage();return;}
-        if(choosing){SizePage();return;}
         Text("Settings",new V(720,172),34,gold);
-        Button(mode==Mode.Menu?"Back":"Resume",new V(720,233),410,Toggle,true);
-        Track(false,334,volume); Icon(new V(965,334),false);
-        Track(true,436,musicLevel);Icon(new V(965,436),false,true);
-        Button("Resolution     "+SizeName(GetWindow().Size),new V(720,533),410,()=>{
-            sizes=DisplayModes.Read();page=0;choosing=true;
-        });
-        if(mode!=Mode.Menu)Button("Return to Main Menu",new V(720,623),410,()=>{if(mode==Mode.Score&&game.Over)Home();else confirm=true;});
-        Text("F10   Help",new V(720,693),18,gold);
-        Text("F11   Toggle full screen",new V(720,728),17,soft);
+        Track(false,288,volume);Icon(new V(965,288),false);
+        Track(true,390,musicLevel);Icon(new V(965,390),false,true);
+        if(mode!=Mode.Menu)Button("Return to Main Menu",new V(720,574),410,()=>{if(mode==Mode.Score&&game.Over)Home();else confirm=true;});
+        Text("F10   Help      /      F11   Full screen",new V(720,650),17,soft);
+        Button(mode==Mode.Menu?"Back":"Resume",new V(454,748),152,Toggle,true,true,40);
+        Resolution();
     }
     void Track(bool song,int y,float v){
         Text((song?"Music":"Master")+" volume     "+Math.Round(v*100)+"%",new V(720,y-42),20);
@@ -551,7 +552,7 @@ public partial class Main : Node2D
     }
     public override void _Draw(){
         actions.Clear();Backdrop();
-        if(mode==Mode.Menu)Menu();else Table();
+        if(mode==Mode.Menu)Menu();else {Table();DrawToys();}
         if(settings)Options();
     }
 }

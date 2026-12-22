@@ -13,3 +13,4 @@ or select an output folder in the export dialog.
 - The Windows build uses local settings, a new menu and exit flow,
   four animated portraits with short text reactions, and visible captures.
   No in-game New Game button is present.
+Lounge and Shuffle are original mono 22050 Hz signed 16-bit PCM resources embedded in Quartet.dll. Run music.py with Python and NumPy from the source root to regenerate them.

@@ -12,8 +12,8 @@ public partial class Main : Node2D
     readonly string[] names={"You","Miles","Ella","Duke"};
     readonly string[] decks={"Quartet","Classic","Noir"}, tables={"Emerald","Midnight","Burgundy","Charcoal"};
     readonly string[] felt={"115850","1c4264","682c45","363945"};
-    readonly V[] seats={new(720,792),new(185,461),new(720,155),new(1255,461)};
-    readonly V[] faces={new(130,758),new(185,263),new(485,116),new(1255,263)};
+    readonly V[] seats={new(720,792),new(106,456),new(720,114),new(1334,434)};
+    readonly V[] faces={new(112,751),new(106,183),new(995,97),new(1334,677)};
     readonly V[] played={new(720,502),new(610,414),new(720,326),new(830,414)};
     readonly HashSet<int> marked=new(),received=new();
     readonly List<(Rect2 zone,Action click)> actions=new();
@@ -28,6 +28,7 @@ public partial class Main : Node2D
     const string save="user://quartet.cfg";
     public override void _Ready()
     {
+        GetTree().AutoAcceptQuit=false;
         GetWindow().MinSize=new Vector2I(800,500);
         cfg.Load(save);
         deck=Math.Clamp(cfg.GetValue("look","deck",0).AsInt32(),0,2);
@@ -35,14 +36,22 @@ public partial class Main : Node2D
         volume=Math.Clamp(cfg.GetValue("audio","volume",.8f).AsSingle(),0,1);
         mute=cfg.GetValue("audio","mute",false).AsBool();
         AddChild(sound);
+        musicLevel=Math.Clamp(cfg.GetValue("audio","music",.28f).AsSingle(),0,1);
+        AddChild(music); music.Stream=Sample("Lounge",true);
+        AddChild(shuffle); shuffle.Stream=Sample("Shuffle",false);
         for(int i=0;i<6;i++)clips[i]=Clip(i);
-        Gain();
+        Gain(); music.Play();
+    }
+    public override void _Notification(int what){if(what==NotificationWMCloseRequest)QuitGame();}
+    async void QuitGame(){
+        settings=true; Save(); music.Stop();shuffle.Stop();sound.Stop();
+        await ToSignal(GetTree().CreateTimer(.12),SceneTreeTimer.SignalName.Timeout); GetTree().Quit();
     }
     void Save()
     {
         cfg.SetValue("look","deck",deck); cfg.SetValue("look","table",table);
         cfg.SetValue("audio","volume",volume); cfg.SetValue("audio","mute",mute);
-        cfg.Save(save); Gain();
+        cfg.SetValue("audio","music",musicLevel); cfg.Save(save); Gain();
     }
     // Generate a papery dealing sound and five plucked notes without asset files.
     AudioStreamWav Clip(int id)
@@ -55,29 +64,70 @@ public partial class Main : Node2D
             prev=prev*.64f+GD.Randf()*.72f-.36f;
             float x=id==0?prev*(MathF.Sin(t*MathF.PI)+MathF.Exp(-60*Math.Abs(t-.69f))):
                 MathF.Sin(i*.0746f*MathF.Pow(2,(id-1)*.16667f))*MathF.Exp(-6*t);
-            short sample=(short)(x*8500);
+            short sample=(short)(x*(id==0?5100:8500));
             data[2*i]=(byte)sample; data[2*i+1]=(byte)(sample>>8);
         }
         return new AudioStreamWav{Format=AudioStreamWav.FormatEnum.Format16Bits,MixRate=22050,Data=data};
     }
-    void Gain()=>sound.VolumeDb=mute||volume==0?-80:Mathf.LinearToDb(volume);
+    readonly AudioStreamPlayer music=new(),shuffle=new();
+    float musicLevel;
+    bool musicDrag,fromSettings;
+    AudioStreamWav Sample(string name,bool loop){
+        using var stream=typeof(Main).Assembly.GetManifestResourceStream(name);
+        byte[] bytes=new byte[stream.Length];stream.ReadExactly(bytes);
+        return new AudioStreamWav{MixRate=22050,Data=bytes,Format=AudioStreamWav.FormatEnum.Format16Bits,
+            LoopMode=loop?AudioStreamWav.LoopModeEnum.Forward:AudioStreamWav.LoopModeEnum.Disabled,LoopEnd=bytes.Length/2};
+    }
+    void Gain(){
+        float level=mute?0:volume;
+        sound.VolumeDb=shuffle.VolumeDb=Mathf.LinearToDb(Math.Max(.00001f,level));
+        music.VolumeDb=Mathf.LinearToDb(Math.Max(.00001f,level*musicLevel));
+    }
     void Note(int i){
         if(mute||volume==0)return;
         sound.Stream=clips[i]; sound.Play();
     }
-    void Say(int i,params string[] lines){
-        speaker=i; talking=2.15f; comment=lines[Random.Shared.Next(lines.Length)];
+    readonly Queue<(int who,string line)> chat=new();
+    int topic;
+    readonly string[][] banter={
+        new[]{"Anyone for jazz?","Only if you lead.","I was afraid of that."},
+        new[]{"Who shuffled?","Why, good hand?","Ask me in a minute."},
+        new[]{"Tea after this?","Only if you bake.","I'll bring the biscuits."},
+        new[]{"Nice poker face.","Wrong game, pal.","Still works, though."},
+        new[]{"Hear that tune?","You're humming it.","Am I in key?"},
+        new[]{"Feeling lucky?","I was until you asked."},
+        new[]{"Quiet table today.","I'm counting cards.","How far did you get?","Three."},
+        new[]{"Moon looks nice.","Don't get ideas.","Too late."},
+        new[]{"Who's keeping score?","I am. Want to know?","On second thought…"},
+        new[]{"One more song?","Make it a slow one.","I need time to think."},
+        new[]{"Any advice?","Keep your score low.","Very helpful."},
+        new[]{"You look confident.","It's the hat.","Can I borrow it?"}
+    };
+    void Exchange(int who,params string[] lines){
+        if(chat.Count>0)return;
+        int other=(who+Random.Shared.Next(1,4))%4;
+        for(int j=0;j<lines.Length;j++)chat.Enqueue((j%2==0?who:other,lines[j]));
+    }
+    void Talk(float dt){
+        talking-=dt;
+        if(mode==Mode.Menu||mode==Mode.Score||talking>0)return;
+        if(chat.Count==0&&talking< -2.4f){
+            int n=topic++%banter.Length;
+            Exchange(n==11?2:n==3?1:Random.Shared.Next(1,4),banter[n]);
+        }
+        if(chat.Count>0){(speaker,comment)=chat.Dequeue(); talking=1.95f;}
     }
     void Deal(){
         game.Deal(); marked.Clear(); received.Clear(); dealt=0;
-        mode=Mode.Deal; delay=0; Say((game.Round-1)%4,"Good luck!","Here we go!","Deal me in!");
+        mode=Mode.Deal; delay=.95f; shuffle.Play(); chat.Clear(); talking=0;
+        Exchange(1+(game.Round-1)%3,game.Round==1?new[]{"Ready for a hand?","Go easy on me.","No promises!"}:banter[topic++%banter.Length]);
     }
     void Pass(){
         if(marked.Count!=3)return;
         var old=game.Hands[0].ToArray();
         game.Pass(marked); marked.Clear();
         received.UnionWith(game.Hands[0].Except(old));
-        mode=Mode.Play; delay=.85f; Note(4); Say(0,"Three for you!","Take these.");
+        mode=Mode.Play; delay=.85f; Note(4); Exchange(0,"Three for you!","Should I be worried?");
     }
     void Choose(int c){
         if(mode==Mode.Pass){
@@ -89,9 +139,8 @@ public partial class Main : Node2D
         int seat=game.Turn;
         bool first=c>=39&&!game.Broken;
         game.Play(c); received.Remove(c); Note(1+c/13);
-        if(c==36)Say(seat,"Sorry about that!","Royal delivery!");
-        else if(first)Say(seat,"Hearts are open!","There goes my heart.");
-        else if(talking<=0&&Random.Shared.Next(10)==0)Say(seat,"Your move!","Let's see...","How about this?");
+        if(c==36){chat.Clear();Exchange(seat,"Royal delivery!","Can we refuse it?");}
+        else if(first)Exchange(seat,"Hearts are open!","There goes the peace.");
         mode=game.Trick.Count==4?Mode.Take:Mode.Play;
         delay=mode==Mode.Take?1.3f:.64f;
     }
@@ -99,7 +148,7 @@ public partial class Main : Node2D
     public override void _Process(double delta){
         float dt=(float)delta; time+=dt; QueueRedraw();
         if(settings)return;
-        talking-=dt; delay-=dt;
+        Talk(dt); delay-=dt;
         if(delay>0)return;
         if(mode==Mode.Deal){
             if(dealt<52){dealt++; Note(0); delay=dealt==52?.24f:.056f;}
@@ -107,17 +156,27 @@ public partial class Main : Node2D
         }else if(mode==Mode.Play&&game.Turn!=0)Play(game.Cpu());
         else if(mode==Mode.Take){
             int penalty=game.Collect();
-            if(penalty>=13)Say(game.Turn,"Oh, that queen!","Ouch. Royalty!");
-            else if(penalty>0)Say(game.Turn,"I'll take it.","Just my luck!","A little love.");
-            else if(game.Completed%4==0)Say(game.Turn,"Clean sweep!","No points!");
+            if(penalty>=13)Exchange(game.Turn,"Thirteen points!","She travels in style.");
+            else if(penalty>0&&Random.Shared.Next(3)==0)Exchange(game.Turn,"A little love.","Plenty more to come.");
+            else if(penalty==0&&game.Completed%4==0)Exchange(game.Turn,"No points!","Teach me that trick.");
             mode=game.Completed==13?Mode.Score:Mode.Play;delay=.8f;
         }
     }
     void Toggle(){settings=!settings;rules=confirm=drag=false;Save();actions.Clear();}
-    void Slider(){volume=Math.Clamp((mouse.X-535)/370,0,1);Gain();}
+    void Slider(){
+        float value=Math.Clamp((mouse.X-535)/370,0,1);
+        if(musicDrag)musicLevel=value;else volume=value; Gain();
+    }
+    void Help(){
+        if(confirm)return;
+        if(rules){rules=false;settings=fromSettings;}
+        else {fromSettings=settings;rules=settings=true;}
+        drag=false;Save();actions.Clear();
+    }
     public override void _Input(InputEvent e){
         if(e is InputEventKey k&&k.Pressed&&!k.Echo){
-            if(k.Keycode==Key.Escape)Toggle();
+            if(k.Keycode==Key.F10)Help();
+            if(k.Keycode==Key.Escape){if(rules)Help();else Toggle();}
             if(k.Keycode==Key.F11)GetWindow().Mode=GetWindow().Mode==Window.ModeEnum.Fullscreen?Window.ModeEnum.Windowed:Window.ModeEnum.Fullscreen;
         }
         if(e is InputEventMouseMotion m){mouse=m.Position;if(drag)Slider();}
@@ -259,7 +318,7 @@ public partial class Main : Node2D
     }
     void Bubble(int i,V p){
         if(speaker!=i||talking<=0)return;
-        Box(p,230,40,paper,18); Text(comment,p,18,ink);
+        Box(p,244,44,paper,18); Text(comment,p,17,ink);
     }
     void Menu(){
         for(int i=0;i<4;i++)Face(i,new V(525+130*i,208+Math.Abs(i-1.5f)*20));
@@ -269,12 +328,12 @@ public partial class Main : Node2D
         Button("Hearts",new V(720,511),340,()=>{game=new();Deal();},true);
         Pip(new V(601,509),3,14,"b32e43");
         Button("Settings",new V(720,580),340,Toggle);
-        Button("Exit",new V(720,649),340,()=>GetTree().Quit());
-        Text("F11   Full screen      /      Esc   Settings",new V(720,811),17,soft);
+        Button("Exit",new V(720,649),340,QuitGame);
+        Text("F10   Help      /      F11   Full screen      /      Esc   Settings",new V(720,811),17,soft);
     }
     void Home(){
         mode=Mode.Menu; settings=rules=confirm=drag=false;
-        game=new();talking=0; sound.Stop(); Save();
+        game=new();talking=0; sound.Stop(); shuffle.Stop();chat.Clear(); Save();
     }
     void Options(){
         actions.Clear(); DrawRect(new Rect2(0,0,1440,900),C("011118c9"));
@@ -294,38 +353,60 @@ public partial class Main : Node2D
                 "When anyone reaches 100, the lowest score wins."
             };
             for(int i=0;i<guide.Length;i++)Text(guide[i],new V(720,260+i*38),19,i%2==0?paper:soft);
-            Button("Back to settings",new V(720,690),340,()=>rules=false,true);
+            Button(fromSettings?"Back to settings":"Close help",new V(720,690),340,Help,true);
             return;
         }
         if(confirm){
             Text("Leave the table?",new V(720,320),36,gold);
             Text("The current match and scores will be lost.",new V(720,390),21);
             Button("Keep playing",new V(720,490),340,Toggle,true);
-            Button("Return to menu",new V(720,558),340,Home);
+            Button("Return to Main Menu",new V(720,558),340,Home);
             return;
         }
-        Text("Settings",new V(720,190),36,gold);
-        Text($"Master volume     {Math.Round(volume*100)}%",new V(720,255));
-        Box(new V(720,299),370,8,"41656a",4);
-        if(volume>.02f)Box(new V(535+185*volume,299),370*volume,8,gold,4);
-        Dot(new V(535+370*volume,299),12,paper);
-        actions.Add((R(new V(720,299),410,42),()=>{drag=true;Slider();}));
-        Button(mute?"Unmute":"Mute",new V(720,358),410,Silence);
-        Button("Deck     <   "+decks[deck]+"   >",new V(720,424),410,()=>{deck=(deck+1)%3;Save();});
-        Button("Table     <   "+tables[table]+"   >",new V(720,490),410,()=>{table=(table+1)%4;Save();});
-        Button("How to play",new V(720,555),410,()=>rules=true);
-        Button(mode==Mode.Menu?"Back":"Resume",new V(720,620),410,Toggle,true);
-        if(mode!=Mode.Menu)Button("Return to menu",new V(720,685),410,()=>{if(mode==Mode.Score&&game.Over)Home();else confirm=true;});
-        Text("F11   Toggle full screen",new V(720,743),17,soft);
+        Text("Settings",new V(720,172),34,gold);
+        Button(mode==Mode.Menu?"Back":"Resume",new V(720,233),410,Toggle,true);
+        Track(false,334,volume); Icon(new V(898,292),false);
+        Track(true,426,musicLevel);
+        Button("Deck     <   "+decks[deck]+"   >",new V(720,492),410,()=>{deck=(deck+1)%3;Save();});
+        Button("Table     <   "+tables[table]+"   >",new V(720,555),410,()=>{table=(table+1)%4;Save();});
+        if(mode!=Mode.Menu)Button("Return to Main Menu",new V(720,623),410,()=>{if(mode==Mode.Score&&game.Over)Home();else confirm=true;});
+        Text("F10   Help",new V(720,693),18,gold);
+        Text("F11   Toggle full screen",new V(720,728),17,soft);
+    }
+    void Track(bool song,int y,float v){
+        Text((song?"Music":"Master")+" volume     "+Math.Round(v*100)+"%",new V(720,y-42),20);
+        Box(new V(720,y),370,8,"41656a",4);
+        if(v>.02f)Box(new V(535+185*v,y),370*v,8,gold,4);
+        Dot(new V(535+370*v,y),11,paper);
+        actions.Add((R(new V(720,y),406,38),()=>{musicDrag=song;drag=true;Slider();}));
+    }
+    void Icon(V p,bool gear){
+        var zone=R(p,48,48);
+        string bg=zone.HasPoint(mouse)?"26515a":deep;
+        Box(p,48,48,bg,14,"527174");
+        actions.Add((zone,gear?Toggle:Silence));
+        if(gear){
+            for(int j=0;j<8;j++){
+                V d=V.Right.Rotated(j*Mathf.Tau/8);
+                Line(p+d*9,p+d*15,paper,5);
+            }
+            Dot(p,12,paper);Dot(p,6,bg);return;
+        }
+        Box(p+V.Left*11,8,12,paper,2);
+        DrawColoredPolygon(new V[]{p+new V(-10,-5),p+new V(0,-13),p+new V(0,13),p+new V(-10,5)},C(paper));
+        if(mute||volume==0){
+            foreach(int d in new[]{-1,1})Line(p+new V(5,d*5),p+new V(15,-d*5),gold,3);
+        }else for(int j=0;j<Math.Ceiling(volume*3);j++)DrawArc(p,6+j*5,-.74f,.74f,16,C(paper),2.6f,true);
     }
     void Silence(){mute=!mute;Save();Note(3);}
     // The maximum row is fourteen cards, including the queen. Keep every rank visible.
     void Penalties(int i){
         var cards=game.Captured[i];
         float gap=Math.Min(36,254f/Math.Max(1,cards.Count-1));
-        V origin=seats[i]+V.Up*(i==0?118:98);
+        V origin=i==0?new(720,658):new(720,218);
         for(int j=0;j<cards.Count;j++){
             int c=cards[j]; V p=origin+V.Right*((j-(cards.Count-1)*.5f)*gap);
+            if(i==1||i==3)p=new V(i==1?212+38*(j/7):1228-38*(j/7),seats[i].Y+(j%7-3)*48);
             Box(p,32,44,paper,5,gold);
             string shade=c==36?ink:"b42640";
             Text(c==36?"Q":"23456789TJQKA"[c%13].ToString().Replace("T","10"),p+V.Up*10,15,shade);
@@ -334,18 +415,18 @@ public partial class Main : Node2D
     }
     void Seat(int i){
         Face(i,faces[i]);
-        V label=i switch {0=>new(130,838),2=>new(982,155),_=>seats[i]+V.Down*107};
-        Text(names[i]+"   "+game.Total[i],label,22,gold);
-        Text("Round  +"+game.Points[i],label+V.Down*26,17,soft);
-        Bubble(i,i switch {0=>new(153,663),2=>new(998,80),_=>faces[i]+V.Up*82});
+        V label=faces[i]+V.Down*70;
+        Text(names[i]+"   "+game.Total[i],label,21,gold);
+        Text("Round  +"+game.Points[i],label+V.Down*25,17,soft);
+        Bubble(i,i switch {0=>new(163,656),1=>new(289,178),2=>new(1120,239),_=>new(1150,660)});
         Penalties(i);
         var h=game.Hands[i];
-        float gap=i==0?69:15;
+        bool side=i==1||i==3; float gap=i==0?73:15;
         bool myMove=mode==Mode.Play&&game.Turn==0;
         var legal=myMove&&i==0?game.Legal():null;
         for(int j=0;j<h.Count;j++){
             int c=h[j];
-            V p=seats[i]+V.Right*((j-(h.Count-1)*.5f)*gap);
+            V p=seats[i]+(side?V.Down:V.Right)*((j-(h.Count-1)*.5f)*gap);
             if(mode==Mode.Deal){
                 int age=dealt-1-(4*j+(i+3)%4);
                 if(age<0)break;
@@ -364,6 +445,7 @@ public partial class Main : Node2D
                     if(hit.HasPoint(mouse))p.Y-=7;
                 }
             }
+            if(side){DrawSetTransform(p,Mathf.Pi/2);Card(V.Zero,-1);DrawSetTransform(V.Zero);continue;}
             Card(p,i==0?c:-1,i==0&&!enabled&&(myMove||mode==Mode.Pass),sel||i==0&&received.Contains(c));
         }
     }
@@ -377,13 +459,12 @@ public partial class Main : Node2D
             int y=403+40*i;
             Text(names[i],new V(555,y));Text("+"+game.Points[i],new V(720,y));Text(game.Total[i].ToString(),new V(885,y),22,gold);
         }
-        Button(game.Over?"Return to menu":"Next round",new V(720,588),300,()=>{if(game.Over)Home();else Deal();},true);
+        Button(game.Over?"Return to Main Menu":"Next round",new V(720,588),300,()=>{if(game.Over)Home();else Deal();},true);
     }
     void Table(){
         Text("HEARTS   /   "+game.Round,new V(144,65),23,gold);
         Text(game.Broken?"Hearts broken":"Hearts unbroken",new V(144,98),17,soft);
-        Button("Settings",new V(1305,69),156,Toggle);
-        Button(mute?"Sound":"Mute",new V(1158,69),110,Silence);
+        Icon(new V(1280,67),false); Icon(new V(1344,67),true);
         for(int i=3;i>=0;i--)Seat(i);
         if(mode==Mode.Score){Score();return;}
         if(mode==Mode.Pass){
@@ -396,7 +477,7 @@ public partial class Main : Node2D
         string status=mode==Mode.Deal?"Dealing…":mode==Mode.Take?names[game.Winner.seat]+(game.Winner.seat==0?" take":" takes")+" the trick":
             game.Turn!=0?names[game.Turn]+" is thinking…":game.Hands[0].Contains(0)?"Lead the two of clubs":game.Trick.Count==0?"Your lead":"Your turn";
         Text(status,new V(720,608),24,gold);
-        if(received.Count>0)Text("Gold marks received cards",new V(1230,676),16,soft);
+        if(received.Count>0)Text("Gold marks received cards",new V(1000,607),16,soft);
     }
     public override void _Draw(){
         actions.Clear();Backdrop();

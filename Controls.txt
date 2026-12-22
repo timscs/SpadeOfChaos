@@ -6,11 +6,12 @@ Godot or .NET installation is needed.
 
 Click Hearts to sit down. Select three cards and click Pass cards when prompted.
 Click a selected card again to deselect it. Received cards have gold borders.
-Click a playable card to play it. Small cards above each hand show the hearts
+Click a playable card to play it. Small cards by each hand show the hearts
 and queen of spades taken this round. Totals update after all 13 tricks.
 
 Esc opens or closes settings and pauses play while open. Click Deck or Table
-to cycle designs. F11 toggles full screen. Settings > Return to menu ends
+to cycle designs. F11 toggles full screen. Settings > Return to Main Menu ends
 the match after confirmation. Exit is on the main menu.
 Preferences are in %APPDATA%\Godot\app_userdata\Quartet\quartet.cfg.
 Player comments appear as text with animated portraits.
+F10 opens and closes help. The cog opens settings. Both speaker icons toggle master mute. Music has its own slider under master volume.

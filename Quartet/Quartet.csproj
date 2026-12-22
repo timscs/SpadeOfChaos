@@ -3,4 +3,5 @@
     <TargetFramework>net8.0</TargetFramework>
     <EnableDynamicLoading>true</EnableDynamicLoading>
   </PropertyGroup>
+  <ItemGroup><EmbeddedResource Include="*.pcm" LogicalName="%(Filename)" /></ItemGroup>
 </Project>

@@ -1,0 +1,406 @@
+using Godot;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using V=Godot.Vector2;
+
+public partial class Main : Node2D
+{
+    enum Mode { Menu, Deal, Pass, Play, Take, Score }
+    Mode mode;
+    Hearts game=new();
+    readonly string[] names={"You","Miles","Ella","Duke"};
+    readonly string[] decks={"Quartet","Classic","Noir"}, tables={"Emerald","Midnight","Burgundy","Charcoal"};
+    readonly string[] felt={"115850","1c4264","682c45","363945"};
+    readonly V[] seats={new(720,792),new(185,461),new(720,155),new(1255,461)};
+    readonly V[] faces={new(130,758),new(185,263),new(485,116),new(1255,263)};
+    readonly V[] played={new(720,502),new(610,414),new(720,326),new(830,414)};
+    readonly HashSet<int> marked=new(),received=new();
+    readonly List<(Rect2 zone,Action click)> actions=new();
+    readonly ConfigFile cfg=new();
+    readonly AudioStreamPlayer sound=new(){MaxPolyphony=8};
+    readonly AudioStreamWav[] clips=new AudioStreamWav[6];
+    int deck,table,speaker=-1,dealt;
+    float volume=.8f,time,delay,talking;
+    bool mute,settings,drag,confirm,rules;
+    string comment="";
+    V mouse;
+    const string save="user://quartet.cfg";
+    public override void _Ready()
+    {
+        GetWindow().MinSize=new Vector2I(800,500);
+        cfg.Load(save);
+        deck=Math.Clamp(cfg.GetValue("look","deck",0).AsInt32(),0,2);
+        table=Math.Clamp(cfg.GetValue("look","table",0).AsInt32(),0,3);
+        volume=Math.Clamp(cfg.GetValue("audio","volume",.8f).AsSingle(),0,1);
+        mute=cfg.GetValue("audio","mute",false).AsBool();
+        AddChild(sound);
+        for(int i=0;i<6;i++)clips[i]=Clip(i);
+        Gain();
+    }
+    void Save()
+    {
+        cfg.SetValue("look","deck",deck); cfg.SetValue("look","table",table);
+        cfg.SetValue("audio","volume",volume); cfg.SetValue("audio","mute",mute);
+        cfg.Save(save); Gain();
+    }
+    // Generate a papery dealing sound and five plucked notes without asset files.
+    AudioStreamWav Clip(int id)
+    {
+        int length=id==0?1580:8000;
+        byte[] data=new byte[length*2];
+        float prev=0;
+        for(int i=0;i<length;i++){
+            float t=i/(float)length;
+            prev=prev*.64f+GD.Randf()*.72f-.36f;
+            float x=id==0?prev*(MathF.Sin(t*MathF.PI)+MathF.Exp(-60*Math.Abs(t-.69f))):
+                MathF.Sin(i*.0746f*MathF.Pow(2,(id-1)*.16667f))*MathF.Exp(-6*t);
+            short sample=(short)(x*8500);
+            data[2*i]=(byte)sample; data[2*i+1]=(byte)(sample>>8);
+        }
+        return new AudioStreamWav{Format=AudioStreamWav.FormatEnum.Format16Bits,MixRate=22050,Data=data};
+    }
+    void Gain()=>sound.VolumeDb=mute||volume==0?-80:Mathf.LinearToDb(volume);
+    void Note(int i){
+        if(mute||volume==0)return;
+        sound.Stream=clips[i]; sound.Play();
+    }
+    void Say(int i,params string[] lines){
+        speaker=i; talking=2.15f; comment=lines[Random.Shared.Next(lines.Length)];
+    }
+    void Deal(){
+        game.Deal(); marked.Clear(); received.Clear(); dealt=0;
+        mode=Mode.Deal; delay=0; Say((game.Round-1)%4,"Good luck!","Here we go!","Deal me in!");
+    }
+    void Pass(){
+        if(marked.Count!=3)return;
+        var old=game.Hands[0].ToArray();
+        game.Pass(marked); marked.Clear();
+        received.UnionWith(game.Hands[0].Except(old));
+        mode=Mode.Play; delay=.85f; Note(4); Say(0,"Three for you!","Take these.");
+    }
+    void Choose(int c){
+        if(mode==Mode.Pass){
+            if(!marked.Remove(c)&&marked.Count<3)marked.Add(c);
+            Note(1+marked.Count);
+        }else if(mode==Mode.Play&&game.Turn==0&&game.Legal().Contains(c))Play(c);
+    }
+    void Play(int c){
+        int seat=game.Turn;
+        bool first=c>=39&&!game.Broken;
+        game.Play(c); received.Remove(c); Note(1+c/13);
+        if(c==36)Say(seat,"Sorry about that!","Royal delivery!");
+        else if(first)Say(seat,"Hearts are open!","There goes my heart.");
+        else if(talking<=0&&Random.Shared.Next(10)==0)Say(seat,"Your move!","Let's see...","How about this?");
+        mode=game.Trick.Count==4?Mode.Take:Mode.Play;
+        delay=mode==Mode.Take?1.3f:.64f;
+    }
+    // A single clock controls dealing, CPU moves and trick collection. Settings pause it.
+    public override void _Process(double delta){
+        float dt=(float)delta; time+=dt; QueueRedraw();
+        if(settings)return;
+        talking-=dt; delay-=dt;
+        if(delay>0)return;
+        if(mode==Mode.Deal){
+            if(dealt<52){dealt++; Note(0); delay=dealt==52?.24f:.056f;}
+            else {mode=game.Shift==0?Mode.Play:Mode.Pass;delay=.6f;}
+        }else if(mode==Mode.Play&&game.Turn!=0)Play(game.Cpu());
+        else if(mode==Mode.Take){
+            int penalty=game.Collect();
+            if(penalty>=13)Say(game.Turn,"Oh, that queen!","Ouch. Royalty!");
+            else if(penalty>0)Say(game.Turn,"I'll take it.","Just my luck!","A little love.");
+            else if(game.Completed%4==0)Say(game.Turn,"Clean sweep!","No points!");
+            mode=game.Completed==13?Mode.Score:Mode.Play;delay=.8f;
+        }
+    }
+    void Toggle(){settings=!settings;rules=confirm=drag=false;Save();actions.Clear();}
+    void Slider(){volume=Math.Clamp((mouse.X-535)/370,0,1);Gain();}
+    public override void _Input(InputEvent e){
+        if(e is InputEventKey k&&k.Pressed&&!k.Echo){
+            if(k.Keycode==Key.Escape)Toggle();
+            if(k.Keycode==Key.F11)GetWindow().Mode=GetWindow().Mode==Window.ModeEnum.Fullscreen?Window.ModeEnum.Windowed:Window.ModeEnum.Fullscreen;
+        }
+        if(e is InputEventMouseMotion m){mouse=m.Position;if(drag)Slider();}
+        if(e is not InputEventMouseButton b||b.ButtonIndex!=MouseButton.Left)return;
+        mouse=b.Position;
+        if(!b.Pressed){if(drag){drag=false;Save();Note(3);}return;}
+        for(int i=actions.Count-1;i>=0;i--){
+            var a=actions[i]; if(!a.zone.HasPoint(mouse))continue;
+            actions.Clear(); a.click();break;
+        }
+    }
+
+    // Drawing coordinates refer to a 1440 by 900 canvas. Godot scales input with it.
+    readonly Font font=ThemeDB.FallbackFont;
+    const string gold="f5cb7e",paper="fff3d8",ink="102a33",deep="09232b",soft="b4d8cf";
+    static Color C(string s)=>new(s);
+    static Rect2 R(V p,float w,float h)=>new(p-new V(w,h)/2,new V(w,h));
+    readonly Dictionary<(string,int,string),StyleBoxFlat> styles=new();
+    void Box(V p,float w,float h,string fill,int radius=12,string border=""){
+        var key=(fill,radius,border);
+        if(!styles.TryGetValue(key,out var style)){
+            style=new StyleBoxFlat{BgColor=C(fill),AntiAliasing=true};
+            style.SetCornerRadiusAll(radius);
+            if(border!=""){style.BorderColor=C(border);style.SetBorderWidthAll(1);}
+            styles[key]=style;
+        }
+        DrawStyleBox(style,R(p,w,h));
+    }
+    void Text(string s,V p,int size=22,string color=paper){
+        float w=font.GetStringSize(s,HorizontalAlignment.Left,-1,size).X;
+        DrawString(font,p+new V(-w/2,(font.GetAscent(size)-font.GetDescent(size))/2),s,HorizontalAlignment.Left,-1,size,C(color));
+    }
+    void Dot(V p,float r,string color)=>DrawCircle(p,r,C(color),true,-1,true);
+    void Line(V a,V b,string color,float width=2)=>DrawLine(a,b,C(color),width,true);
+    void Button(string s,V p,float w,Action click,bool primary=false,bool on=true){
+        var rect=R(p,w,50);bool hover=on&&rect.HasPoint(mouse);
+        Box(p,w,50,primary?(hover?"ffdf9d":gold):(hover?"26515a":deep),13,primary?gold:"527174");
+        Text(s,p,20,!on?"769699":primary?ink:paper);
+        if(on)actions.Add((rect,click));
+    }
+    void Backdrop(){
+        DrawRect(new Rect2(0,0,1440,900),C(felt[table]));
+        for(int i=0;i<30;i++){
+            float d=i*12;
+            DrawArc(new V(720,445),900-d,0,Mathf.Tau,96,new Color(0,.02f,.04f,.035f),13);
+        }
+        Box(new V(720,450),1404,864,"00000000",30,"e9c37a66");
+        foreach(int x in new[]{36,1404})foreach(int y in new[]{36,864})Dot(new V(x,y),3,gold);
+    }
+    // Vector suit symbols avoid depending on installed Windows fonts.
+    void Pip(V p,int suit,float scale,string color){
+        if(suit==1){
+            DrawColoredPolygon(new[]{p+V.Up*scale,p+V.Right*scale*.76f,p+V.Down*scale,p+V.Left*scale*.76f},C(color));return;
+        }
+        if(suit==0){
+            foreach(V o in new V[]{new(0,-.48f),new(-.46f,.18f),new(.46f,.18f)})Dot(p+o*scale,scale*.46f,color);
+        }else{
+            float sign=suit==3?1:-1;
+            V[] path=new V[64];
+            for(int i=0;i<64;i++){
+                float a=i*Mathf.Tau/64;
+                path[i]=p+new V(MathF.Pow(MathF.Abs(MathF.Sin(a)),3)*MathF.Sign(MathF.Sin(a)),
+                    sign*(-13*MathF.Cos(a)+5*MathF.Cos(2*a)+2*MathF.Cos(3*a)+MathF.Cos(4*a))/18)*scale*(sign==1?1:.88f);
+            }
+            DrawColoredPolygon(path,C(color));
+        }
+        if(suit!=3)DrawColoredPolygon(new[]{p-new V(0,.15f)*scale,p+new V(-.35f,.96f)*scale,p+new V(.35f,.96f)*scale},C(color));
+    }
+    void Notes(V p,float z,string color){
+        foreach(int side in new[]{-1,1}){
+            V a=p+new V(side*12,side*-3)*z;
+            Dot(a+new V(-5,12)*z,7*z,color);Line(a+V.Down*12*z,a+V.Up*17*z,color,3*z);
+        }
+        Line(p+new V(-12,-14)*z,p+new V(12,-20)*z,color,6*z);
+    }
+    void Card(V p,int c,bool dim=false,bool highlight=false){
+        string bg=deck==2?"202039":deck==1?"fffdf7":paper;
+        Box(p+new V(1,4),94,132,"00121c60",9);
+        if(highlight)Box(p,102,140,gold,11);
+        if(c<0){
+            Box(p,94,132,new[]{"943846","203f78","302443"}[deck],9,"fae2aa");
+            Box(p,82,120,"00000000",6,"efca8eaa");
+            for(int j=-2;j<=2;j++)Line(p+new V(-34,j*17+9),p+new V(34,j*17-9),"ffffff36");
+            Dot(p,28,deep);Notes(p,1,gold);return;
+        }
+        int suit=c/13;
+        string color=suit%2==1?(deck==2?"ff8792":"c03445"):deck==2?gold:ink;
+        string rank="23456789TJQKA"[c%13].ToString().Replace("T","10");
+        Box(p,94,132,bg,9,"c6a87b");
+        foreach(int j in new[]{1,-1}){
+            Text(rank,p+new V(-31,-49)*j,19,color);
+            Pip(p+new V(-31,-30)*j,suit,8,color);
+        }
+        if(deck==0){
+            Dot(p,27,suit%2==0?"23726c":"c1424b");
+            // Alternate four music emblems across ranks.
+            switch(c%13%4){
+                case 0: Notes(p,.95f,paper); break;
+                case 1:
+                    Dot(p,20,ink);Dot(p,13,"344456");Dot(p,7,gold);Dot(p,2,ink);break;
+                case 2:
+                    Dot(p+new V(-5,11),8,paper);
+                    Line(p+new V(2,11),p+new V(2,-17),paper,4);
+                    Line(p+new V(2,-16),p+new V(14,-9),paper,5);break;
+                default:
+                    for(int k=-3;k<=3;k++)Box(p+V.Right*k*5,3,12+20*Math.Abs(MathF.Cos(k*1.2f)),paper,1);
+                    break;
+            }
+            for(int i=-2;i<=2;i++)Line(p+new V(-18,i*3+38),p+new V(18,i*3+32),"bb8a48",1);
+        }else Pip(p,suit,25,color);
+        if(dim)Box(p,94,132,"00101c66",9);
+    }
+    // Each portrait has its own silhouette, eye timing and mouth animation.
+    void Face(int i,V p){
+        bool speaking=speaker==i&&talking>0;
+        bool active=mode==Mode.Play&&game.Turn==i;
+        string skin=new[]{"edac78","aa6247","f6bf97","cb8054"}[i];
+        string hair=new[]{"68392c","301f2b","802f35","dcd0ae"}[i];
+        Dot(p,50,active?gold:"83b1a6"); Dot(p,47,deep);
+        p.Y+=1.7f*MathF.Sin(time*2+i*2);
+        Dot(p+V.Up*4,38,hair);
+        if(i==2){Dot(p+new V(-28,12),15,hair);Dot(p+new V(28,12),15,hair);}
+        foreach(int s in new[]{-1,1})Dot(p+new V(32*s,4),7,skin);
+        Dot(p+V.Down*4,33,skin);
+        if(i==1){Box(p+V.Up*29,61,19,"325462",8);Box(p+V.Up*21,79,6,gold,3);}
+        else if(i==3){Dot(p+V.Up*25,16,hair);Dot(p+new V(16,-24),13,hair);}
+        else for(int j=-2;j<=2;j++)Dot(p+new V(j*11,-23+j*(i==2?3:-2)),12,hair);
+        bool blink=(time+i*.81f)%(3.3f+i*.35f)<.13f;
+        for(int s=-1;s<=1;s+=2){
+            V eye=p+new V(13*s,1);
+            if(blink)Line(eye+V.Left*6,eye+V.Right*6,ink,3);
+            else{Dot(eye,7,"fffaf0");Dot(eye+new V(MathF.Sin(time*1.5f+i)*2,1),4,ink);Dot(eye+new V(1,-1),1,"ffffff");}
+            Line(eye+new V(-6,-10),eye+new V(6,-10+s*(speaking?4:1)),hair,3);
+            if(i==0)DrawArc(eye,11,0,Mathf.Tau,24,C(ink),2,true);
+            if(i==3)Line(p+new V(0,11),p+new V(s*13,14),hair,6);
+        }
+        if(speaking)Box(p+V.Down*20,16,8+5*MathF.Sin(time*23), "562330",5);
+        else DrawArc(p+V.Down*11,11,.72f,2.42f,20,C("66332a"),3,true);
+    }
+    void Bubble(int i,V p){
+        if(speaker!=i||talking<=0)return;
+        Box(p,230,40,paper,18); Text(comment,p,18,ink);
+    }
+    void Menu(){
+        for(int i=0;i<4;i++)Face(i,new V(525+130*i,208+Math.Abs(i-1.5f)*20));
+        Text("Q U A R T E T",new V(720,339),75,gold);
+        Text("T H E   C A R D   R O O M",new V(720,408),18,soft);
+        // Add another game here when its scene is available.
+        Button("Hearts",new V(720,511),340,()=>{game=new();Deal();},true);
+        Pip(new V(601,509),3,14,"b32e43");
+        Button("Settings",new V(720,580),340,Toggle);
+        Button("Exit",new V(720,649),340,()=>GetTree().Quit());
+        Text("F11   Full screen      /      Esc   Settings",new V(720,811),17,soft);
+    }
+    void Home(){
+        mode=Mode.Menu; settings=rules=confirm=drag=false;
+        game=new();talking=0; sound.Stop(); Save();
+    }
+    void Options(){
+        actions.Clear(); DrawRect(new Rect2(0,0,1440,900),C("011118c9"));
+        Box(new V(720,450),610,654,ink,24,gold);
+        if(rules){
+            Text("How to play",new V(720,192),34,gold);
+            string[] guide={
+                "Keep your score low. Hearts cost one point each.",
+                "The queen of spades costs thirteen.",
+                "Pass three cards left, right, then across.",
+                "Keep your hand every fourth round.",
+                "The two of clubs opens. Follow suit if possible.",
+                "The highest card in the led suit wins and leads next.",
+                "Avoid points on the first trick unless forced.",
+                "Lead hearts after one is played or only hearts remain.",
+                "Take all 26 points to give each opponent 26 instead.",
+                "When anyone reaches 100, the lowest score wins."
+            };
+            for(int i=0;i<guide.Length;i++)Text(guide[i],new V(720,260+i*38),19,i%2==0?paper:soft);
+            Button("Back to settings",new V(720,690),340,()=>rules=false,true);
+            return;
+        }
+        if(confirm){
+            Text("Leave the table?",new V(720,320),36,gold);
+            Text("The current match and scores will be lost.",new V(720,390),21);
+            Button("Keep playing",new V(720,490),340,Toggle,true);
+            Button("Return to menu",new V(720,558),340,Home);
+            return;
+        }
+        Text("Settings",new V(720,190),36,gold);
+        Text($"Master volume     {Math.Round(volume*100)}%",new V(720,255));
+        Box(new V(720,299),370,8,"41656a",4);
+        if(volume>.02f)Box(new V(535+185*volume,299),370*volume,8,gold,4);
+        Dot(new V(535+370*volume,299),12,paper);
+        actions.Add((R(new V(720,299),410,42),()=>{drag=true;Slider();}));
+        Button(mute?"Unmute":"Mute",new V(720,358),410,Silence);
+        Button("Deck     <   "+decks[deck]+"   >",new V(720,424),410,()=>{deck=(deck+1)%3;Save();});
+        Button("Table     <   "+tables[table]+"   >",new V(720,490),410,()=>{table=(table+1)%4;Save();});
+        Button("How to play",new V(720,555),410,()=>rules=true);
+        Button(mode==Mode.Menu?"Back":"Resume",new V(720,620),410,Toggle,true);
+        if(mode!=Mode.Menu)Button("Return to menu",new V(720,685),410,()=>{if(mode==Mode.Score&&game.Over)Home();else confirm=true;});
+        Text("F11   Toggle full screen",new V(720,743),17,soft);
+    }
+    void Silence(){mute=!mute;Save();Note(3);}
+    // The maximum row is fourteen cards, including the queen. Keep every rank visible.
+    void Penalties(int i){
+        var cards=game.Captured[i];
+        float gap=Math.Min(36,254f/Math.Max(1,cards.Count-1));
+        V origin=seats[i]+V.Up*(i==0?118:98);
+        for(int j=0;j<cards.Count;j++){
+            int c=cards[j]; V p=origin+V.Right*((j-(cards.Count-1)*.5f)*gap);
+            Box(p,32,44,paper,5,gold);
+            string shade=c==36?ink:"b42640";
+            Text(c==36?"Q":"23456789TJQKA"[c%13].ToString().Replace("T","10"),p+V.Up*10,15,shade);
+            Pip(p+V.Down*9,c/13,8,shade);
+        }
+    }
+    void Seat(int i){
+        Face(i,faces[i]);
+        V label=i switch {0=>new(130,838),2=>new(982,155),_=>seats[i]+V.Down*107};
+        Text(names[i]+"   "+game.Total[i],label,22,gold);
+        Text("Round  +"+game.Points[i],label+V.Down*26,17,soft);
+        Bubble(i,i switch {0=>new(153,663),2=>new(998,80),_=>faces[i]+V.Up*82});
+        Penalties(i);
+        var h=game.Hands[i];
+        float gap=i==0?69:15;
+        bool myMove=mode==Mode.Play&&game.Turn==0;
+        var legal=myMove&&i==0?game.Legal():null;
+        for(int j=0;j<h.Count;j++){
+            int c=h[j];
+            V p=seats[i]+V.Right*((j-(h.Count-1)*.5f)*gap);
+            if(mode==Mode.Deal){
+                int age=dealt-1-(4*j+(i+3)%4);
+                if(age<0)break;
+                float step=dealt==52?.24f:.056f;
+                float t=Math.Clamp((age*.056f+step-delay)/.22f,0,1);
+                p=new V(720,430).Lerp(p,1-(1-t)*(1-t));
+            }
+            bool sel=i==0&&marked.Contains(c);
+            bool enabled=i==0&&(mode==Mode.Pass&&(sel||marked.Count<3)||myMove&&legal.Contains(c));
+            if(i==0&&mode!=Mode.Deal){
+                if(sel)p.Y-=20;
+                float w=j==h.Count-1?94:gap;
+                var hit=new Rect2(p.X-47,p.Y-66,w,132);
+                if(enabled){
+                    actions.Add((hit,()=>Choose(c)));
+                    if(hit.HasPoint(mouse))p.Y-=7;
+                }
+            }
+            Card(p,i==0?c:-1,i==0&&!enabled&&(myMove||mode==Mode.Pass),sel||i==0&&received.Contains(c));
+        }
+    }
+    void Score(){
+        Box(new V(720,437),650,406,deep,23,gold);
+        string winners=string.Join(" & ",names.Where((n,i)=>game.Total[i]==game.Total.Min()));
+        Text(game.Over?"Winner  •  "+winners:"Round "+game.Round+" complete",new V(720,276),29,gold);
+        Text(game.Moon>=0?names[game.Moon]+" shot the moon!":"Lowest score wins at 100",new V(720,316),18,soft);
+        Text("Player",new V(555,361),18,soft);Text("Round",new V(720,361),18,soft);Text("Total",new V(885,361),18,soft);
+        for(int i=0;i<4;i++){
+            int y=403+40*i;
+            Text(names[i],new V(555,y));Text("+"+game.Points[i],new V(720,y));Text(game.Total[i].ToString(),new V(885,y),22,gold);
+        }
+        Button(game.Over?"Return to menu":"Next round",new V(720,588),300,()=>{if(game.Over)Home();else Deal();},true);
+    }
+    void Table(){
+        Text("HEARTS   /   "+game.Round,new V(144,65),23,gold);
+        Text(game.Broken?"Hearts broken":"Hearts unbroken",new V(144,98),17,soft);
+        Button("Settings",new V(1305,69),156,Toggle);
+        Button(mute?"Sound":"Mute",new V(1158,69),110,Silence);
+        for(int i=3;i>=0;i--)Seat(i);
+        if(mode==Mode.Score){Score();return;}
+        if(mode==Mode.Pass){
+            Text("Pass "+new[]{"","left","across","right"}[game.Shift]+" to "+names[game.Shift],new V(720,359),33,gold);
+            Text("Choose three cards from your hand",new V(720,413),21);
+            Button($"Pass cards    {marked.Count} / 3",new V(720,488),302,Pass,true,marked.Count==3);
+            return;
+        }
+        foreach(var move in game.Trick)Card(played[move.seat],move.card,false,mode==Mode.Take&&move.seat==game.Winner.seat);
+        string status=mode==Mode.Deal?"Dealing…":mode==Mode.Take?names[game.Winner.seat]+(game.Winner.seat==0?" take":" takes")+" the trick":
+            game.Turn!=0?names[game.Turn]+" is thinking…":game.Hands[0].Contains(0)?"Lead the two of clubs":game.Trick.Count==0?"Your lead":"Your turn";
+        Text(status,new V(720,608),24,gold);
+        if(received.Count>0)Text("Gold marks received cards",new V(1230,676),16,soft);
+    }
+    public override void _Draw(){
+        actions.Clear();Backdrop();
+        if(mode==Mode.Menu)Menu();else Table();
+        if(settings)Options();
+    }
+}

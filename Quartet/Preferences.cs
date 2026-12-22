@@ -11,16 +11,47 @@ public partial class Main {
     bool usePhoto;
     string feedback="";
     const string picture="user://custom-table.png";
+    const string gallery="user://quartet-tables";
+    readonly System.Collections.Generic.List<string> imports=new();
+    int photoIndex=-1;
     void InitOptions(){
         musicMuted=cfg.GetValue("audio","musicMuted",false).AsBool();
         picker=new FileDialog{Access=FileDialog.AccessEnum.Filesystem,FileMode=FileDialog.FileModeEnum.OpenFile,
             Title="Choose a table image",UseNativeDialog=true,Filters=new[]{"*.png,*.jpg,*.jpeg,*.webp ; Table images"}};
         AddChild(picker);
         picker.FileSelected+=path=>LoadPhoto(path,true);
-        if(FileAccess.FileExists(picture)){
-            LoadPhoto(picture,false);
-            usePhoto=photo!=null&&cfg.GetValue("look","custom5",false).AsBool();
+        if(FileAccess.FileExists(picture))imports.Add(picture);
+        if(DirAccess.DirExistsAbsolute(gallery)){
+            foreach(var file in DirAccess.GetFilesAt(gallery).OrderBy(x=>x))
+                if(file.StartsWith("table-")&&file.EndsWith(".png"))imports.Add(gallery+"/"+file);
         }
+        if(imports.Count>0&&cfg.GetValue("look","custom5",false).AsBool())
+            SelectPhoto(Math.Clamp(cfg.GetValue("look","photoIndex",0).AsInt32(),0,imports.Count-1));
+    }
+    void SelectPhoto(int index){
+        usePhoto=false;photoIndex=index;
+        LoadPhoto(imports[index],false);
+    }
+    void NextTable(){
+        feedback="";
+        if(usePhoto){
+            if(photoIndex+1<imports.Count)SelectPhoto(photoIndex+1);
+            else {usePhoto=false;table=0;}
+        }else if(table==tables.Length-1&&imports.Count>0)SelectPhoto(0);
+        else table=(table+1)%tables.Length;
+        Save();
+    }
+    void ResetCustom(){
+        // Only game-managed copies are tracked here. Never delete the selected originals.
+        foreach(var path in imports.ToArray()){
+            if(!FileAccess.FileExists(path)||DirAccess.RemoveAbsolute(ProjectSettings.GlobalizePath(path))==Error.Ok)
+                imports.Remove(path);
+        }
+        photo?.Dispose();photo=null;photoIndex=-1;
+        if(usePhoto)table=5;
+        usePhoto=false;
+        feedback=imports.Count==0?"Custom tables cleared. Original files kept.":"Some copies could not be cleared. Try again.";
+        Save();
     }
     void LoadPhoto(string path,bool import){
         using var img=Image.LoadFromFile(path);
@@ -30,7 +61,13 @@ public partial class Main {
         int w=Math.Max(1,(int)(16*factor)),h=Math.Max(1,(int)(10*factor));
         using var crop=img.GetRegion(new Rect2I((sz.X-w)/2,(sz.Y-h)/2,w,h));
         if(w>2560)crop.Resize(2560,1600,Image.Interpolation.Lanczos);
-        if(import&&crop.SavePng(picture)!=Error.Ok){feedback="Could not save the image.";return;}
+        if(import){
+            var target=gallery+"/table-"+DateTime.UtcNow.Ticks+".png";
+            if(DirAccess.MakeDirRecursiveAbsolute(ProjectSettings.GlobalizePath(gallery))!=Error.Ok||
+                crop.SavePng(target)!=Error.Ok){feedback="Could not save the image.";return;}
+            imports.Add(target);photoIndex=imports.Count-1;
+        }
+        photo?.Dispose();
         photo=ImageTexture.CreateFromImage(crop);usePhoto=true;
         if(import){feedback="Picture saved on this computer.";Save();}
     }
@@ -63,18 +100,14 @@ public partial class Main {
         if(usePhoto||table>=4)Surface(new Rect2(545,219,350,218),true);
         Card(new V(672,328),-1);Card(new V(771,328),36);
         Button("Deck     <   "+decks[deck]+"   >",new V(720,506),410,()=>{deck=(deck+1)%decks.Length;Save();});
-        Button("Table     <   "+(usePhoto?"Custom":tables[table])+"   >",new V(720,577),410,()=>{
-            feedback="";
-            if(usePhoto){usePhoto=false;table=0;}
-            else if(table==tables.Length-1&&photo!=null)usePhoto=true;
-            else table=(table+1)%tables.Length;
-            Save();
-        });
-        V p=new(965,577);
-        Button("",p,54,()=>picker.PopupCenteredRatio(.76f));
-        Box(p,30,24,deep,4,paper);Dot(p+new V(7,-5),3,gold);
-        Line(p+new V(-12,8),p+new V(-4,-3),paper,3);Line(p+new V(-4,-3),p+new V(8,9),paper,3);
-        Text(feedback==""?"Use the picture button to choose a PNG, JPEG or WebP.":feedback,new V(720,642),17,soft);
-        Button("Back to Settings",new V(720,722),330,()=>design=false,true);
+        string label=usePhoto?"Custom "+(photoIndex+1):tables[table];
+        Button("Table     <   "+label+"   >",new V(686,571),342,NextTable);
+        V p=new(899,571);
+        Button("",p,52,()=>picker.PopupCenteredRatio(.76f));
+        Line(p+V.Left*11,p+V.Right*11,ink,4);
+        Line(p+V.Up*11,p+V.Down*11,ink,4);
+        Text(feedback==""?"Select + to add a PNG, JPEG or WebP.":feedback,new V(720,623),17,soft);
+        Button("Reset custom",new V(720,674),330,ResetCustom,false,imports.Count>0,44);
+        Button("Back to Settings",new V(720,741),330,()=>design=false,true);
     }
 }

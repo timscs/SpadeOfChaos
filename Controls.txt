@@ -14,21 +14,21 @@ F11 toggles full screen. Return to Main Menu asks before ending a match.
 
 General
   The top speaker mutes everything. The second mutes music only.
-  Disable shuffle sound silences the shuffle only.
+  Disable shuffle sound silences both shuffling and dealing.
   Disable chat hides conversation and replies but keeps nonverbal laughter.
   Disable characters hides portraits and suppresses chat and laughter.
   These preferences are saved automatically. After five seconds on your
-  turn, your cards rise in a wave until you play. Settings pauses the timer.
+  turn, move the mouse over any card to stop the wave for this turn.
   Resize the window by dragging its borders. Alt+F4 closes the game.
-  Night Eyes and Table 1 · Dusk are the defaults. The v6.0 label stays visible.
+  Night Eyes and Universe are the defaults. The v7.0 label stays visible.
 
 Design
   Click the paintbrush, then Deck or Table to cycle the available styles.
-  Click the picture beside Table to import a PNG, JPEG or WebP.
+  Click + beside Table to import a PNG, JPEG or WebP.
   Images fill the table with a centre crop. A 16:10 picture works best.
-  Table cycles through the built-in designs and your most recent picture.
-  The game stores a copy as custom-table.png next to quartet.cfg in
-  %APPDATA%\Godot\app_userdata\Quartet. The original file is untouched.
+  Cycle through the built-in tables and imported pictures with Table.
+  Reset custom clears imported copies only. The original files are kept.
+  If a custom picture was active, the table returns to Universe.
 
 Table extras
   Click a portrait to slap the player and hear back in speech bubbles.

@@ -10,7 +10,7 @@ public partial class Main : Node2D
     Mode mode;
     Hearts game=new();
     readonly string[] names={"You","Miles","Ella","Duke"};
-    readonly string[] decks={"Quartet","Classic","Noir","Night Eyes"}, tables={"Emerald","Midnight","Burgundy","Charcoal","Table 1","Table 1 · Dusk"};
+    readonly string[] decks={"Quartet","Classic","Noir","Night Eyes"}, tables={"Emerald","Midnight","Burgundy","Charcoal","Table 1","Universe"};
     readonly string[] felt={"115850","1c4264","682c45","363945","101621","101621"};
     readonly V[] seats={new(720,792),new(106,456),new(720,114),new(1334,434)};
     readonly V[] faces={new(112,751),new(106,183),new(995,97),new(1334,677)};
@@ -60,6 +60,7 @@ public partial class Main : Node2D
         cfg.SetValue("audio","musicMuted",musicMuted);
 
         cfg.SetValue("look","custom5",usePhoto);
+        cfg.SetValue("look","photoIndex",photoIndex);
         cfg.SetValue("audio","music",musicLevel); cfg.Save(save); Gain();
     }
     // Generate a papery dealing sound and five plucked notes without asset files.
@@ -200,7 +201,7 @@ public partial class Main : Node2D
         }else if(mode==Mode.Play&&game.Turn==0&&game.Legal().Contains(c))Play(c);
     }
     void Play(int c){
-        waiting=0;
+        waiting=0;waveDismissed=false;
         int seat=game.Turn;
         bool first=c>=39&&!game.Broken;
         game.Play(c); received.Remove(c); Note(1+c/13);
@@ -225,7 +226,7 @@ public partial class Main : Node2D
         UpdateToys(dt); Talk(dt); delay-=dt;
         if(delay>0)return;
         if(mode==Mode.Deal){
-            if(dealt<52){dealt++; Note(0); delay=dealt==52?.24f:.056f;}
+            if(dealt<52){dealt++; if(!noShuffle)Note(0); delay=dealt==52?.24f:.056f;}
             else {mode=game.Shift==0?Mode.Play:Mode.Pass;delay=.6f;}
         }else if(mode==Mode.Play&&game.Turn!=0)Play(game.Cpu());
         else if(mode==Mode.Take){
@@ -249,6 +250,7 @@ public partial class Main : Node2D
     }
     public override void _Input(InputEvent e){
         if(picker.Visible)return;
+        if(e is InputEventMouseMotion motion)TouchHand(motion.Position);
         if(!settings&&mode!=Mode.Menu&&ToyInput(e))return;
         if(e is InputEventKey k&&k.Pressed&&!k.Echo){
             if(k.Keycode==Key.F10)Help();
@@ -477,7 +479,7 @@ public partial class Main : Node2D
         Track(true,388+pad,musicLevel);
         CheckRow("Disable shuffle sound",442+pad,noShuffle,()=>{
             noShuffle=!noShuffle;
-            if(noShuffle)shuffle.Stop();
+            if(noShuffle){shuffle.Stop();if(mode==Mode.Deal)sound.Stop();}
         });
         CheckRow("Disable chat",484+pad,noChat,()=>noChat=!noChat);
         CheckRow("Disable characters",526+pad,noFaces,()=>noFaces=!noFaces);
@@ -491,9 +493,20 @@ public partial class Main : Node2D
     bool noChat,noFaces,noShuffle;
     bool Quiet=>noChat||noFaces;
     float waiting;
+    bool waveDismissed;
+    const float HandGap=73;
+    // Test the moving cards themselves, including cards that cannot be played.
+    void TouchHand(V cursor){
+        if(settings||mode!=Mode.Play||game.Turn!=0||waiting<=5||waveDismissed)return;
+        int count=game.Hands[0].Count;
+        for(int j=0;j<count;j++){
+            V centre=seats[0]+new V((j-(count-1)*.5f)*HandGap,-Wave(j));
+            if(R(centre,94,132).HasPoint(cursor)){waveDismissed=true;return;}
+        }
+    }
     // A travelling crest lifts each card in turn. Hit testing uses the same offset.
     float Wave(int index){
-        if(waiting<=5)return 0;
+        if(waveDismissed||waiting<=5)return 0;
         float phase=(waiting-5-index*.085f)%2.35f;
         if(phase<=0||phase>=.76f)return 0;
         float height=MathF.Sin(Mathf.Pi*phase/.76f);
@@ -569,7 +582,7 @@ public partial class Main : Node2D
         Bubble(i,i switch {0=>new(163,656),1=>new(289,178),2=>new(1120,239),_=>new(1150,660)});
         Penalties(i);
         var h=game.Hands[i];
-        bool side=i==1||i==3; float gap=i==0?73:15;
+        bool side=i==1||i==3; float gap=i==0?HandGap:15;
         bool myMove=mode==Mode.Play&&game.Turn==0;
         var legal=myMove&&i==0?game.Legal():null;
         for(int j=0;j<h.Count;j++){
@@ -632,6 +645,6 @@ public partial class Main : Node2D
         actions.Clear();Backdrop();
         if(mode==Mode.Menu)Menu();else {Table();DrawToys();}
         if(settings)Options();
-        Text("v6.0",new V(1390,866),15,"ffefd78a");
+        Text("v7.0",new V(1390,866),15,"ffefd78a");
     }
 }

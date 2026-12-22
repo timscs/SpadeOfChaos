@@ -1,5 +1,12 @@
 # Quartet changelog
 
+## Windows v7.0 — 23 December 2026
+
+- Added Universe in place of the duplicate Table 1 Dusk variant. The original Table 1 remains available.
+- Use + in Design to add custom tables. Reset custom clears imported copies without changing the original pictures.
+- Disable shuffle sound now also silences the individual cards during the deal.
+- Hovering over a card during the idle wave stops the wave for the rest of the turn.
+
 ## Windows v6.0 — 23 December 2026
 
 - Compact General settings with centred volume controls and bottom-right F10 Help and F11 Fullscreen hints. No resolution selector.

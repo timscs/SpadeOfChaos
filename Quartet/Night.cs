@@ -21,7 +21,7 @@ public partial class Main {
     void InitNight(){
         font=new FontFile{Data=Art("ui.ttf")};
         for(int i=0;i<5;i++)sheets[i]=Picture("s"+i);
-        surfaces[0]=Picture("t1"); surfaces[1]=surfaces[0];
+        surfaces[0]=Picture("t1"); surfaces[1]=Picture("universe");
         AddChild(chorus);
         chorus.Stream=LaughTrack();
     }
@@ -61,7 +61,7 @@ public partial class Main {
         }
     }
     void Surface(Rect2 r,bool preview=false){
-        DrawTextureRect(usePhoto?photo:surfaces[table-4],r,false,!usePhoto&&table==5?C("928abe"):Colors.White);
+        DrawTextureRect(usePhoto?photo:surfaces[table-4],r,false);
         if(!preview)DrawRect(r,C("06122166"));
     }
     // Three staggered voices, each with its own pitch glide and vowel resonances.

@@ -14,8 +14,13 @@ F11 toggles full screen. Return to Main Menu asks before ending a match.
 
 General
   The top speaker mutes everything. The second mutes music only.
+  Disable shuffle sound silences the shuffle only.
+  Disable chat hides conversation and replies but keeps nonverbal laughter.
+  Disable characters hides portraits and suppresses chat and laughter.
+  These preferences are saved automatically. After five seconds on your
+  turn, your cards rise in a wave until you play. Settings pauses the timer.
   Resize the window by dragging its borders. Alt+F4 closes the game.
-  Night Eyes and Table 1 · Dusk are the defaults. The v5.0 label stays visible.
+  Night Eyes and Table 1 · Dusk are the defaults. The v6.0 label stays visible.
 
 Design
   Click the paintbrush, then Deck or Table to cycle the available styles.

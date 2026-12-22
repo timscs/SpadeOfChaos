@@ -51,7 +51,7 @@ public partial class Main {
         }
         foreach(var s in sticks)
             if(s.fuse<0&&s.flight<=0&&R(s.position,34,64).HasPoint(mouse)){held=s;return true;}
-        for(int i=0;i<4;i++)if(mouse.DistanceTo(faces[i])<=50){
+        for(int i=0;i<4;i++)if(!noFaces&&mouse.DistanceTo(faces[i])<=50){
             retort[i]=4.5f;Impact(false);return true;
         }
         return false;

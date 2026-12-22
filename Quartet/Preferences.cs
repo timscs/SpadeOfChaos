@@ -37,7 +37,7 @@ public partial class Main {
     void Tabs(){
         for(int j=0;j<2;j++){
             bool brush=j==1,active=brush==design;
-            V p=new(1138,204+86*j);
+            V p=design?new(1138,204+86*j):new(1058,(mode==Mode.Menu?274:241)+86*j);
             var hit=R(p,94,74);
             string bg=active?gold:hit.HasPoint(mouse)?"32616a":deep;
             string fg=active?deep:paper;

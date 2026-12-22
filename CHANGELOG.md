@@ -1,5 +1,11 @@
 # Quartet changelog
 
+## Windows v6.0 — 23 December 2026
+
+- Compact General settings with centred volume controls and bottom-right F10 Help and F11 Fullscreen hints. No resolution selector.
+- Added persistent checkboxes for disabling shuffle sound, chat and characters.
+- Added a travelling wave across your hand after five seconds waiting for a play. Opening Settings or Help pauses the timer.
+
 ## Windows v5.0 — Night Eyes
 
 - Added Night Eyes as the default deck. The club queen and king adapt the diamond portraits with club indices.

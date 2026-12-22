@@ -10,8 +10,8 @@ public partial class Main : Node2D
     Mode mode;
     Hearts game=new();
     readonly string[] names={"You","Miles","Ella","Duke"};
-    readonly string[] decks={"Quartet","Classic","Noir"}, tables={"Emerald","Midnight","Burgundy","Charcoal"};
-    readonly string[] felt={"115850","1c4264","682c45","363945"};
+    readonly string[] decks={"Quartet","Classic","Noir","Night Eyes"}, tables={"Emerald","Midnight","Burgundy","Charcoal","Table 1","Table 1 · Dusk"};
+    readonly string[] felt={"115850","1c4264","682c45","363945","101621","101621"};
     readonly V[] seats={new(720,792),new(106,456),new(720,114),new(1334,434)};
     readonly V[] faces={new(112,751),new(106,183),new(995,97),new(1334,677)};
     readonly V[] played={new(720,502),new(610,414),new(720,326),new(830,414)};
@@ -30,9 +30,9 @@ public partial class Main : Node2D
     {
         GetTree().AutoAcceptQuit=false;
         GetWindow().MinSize=new Vector2I(800,500);
-        cfg.Load(save);
-        deck=Math.Clamp(cfg.GetValue("look","deck",0).AsInt32(),0,2);
-        table=Math.Clamp(cfg.GetValue("look","table",0).AsInt32(),0,3);
+        cfg.Load(save); InitNight();
+        deck=Math.Clamp(cfg.GetValue("look","deck5",3).AsInt32(),0,3);
+        table=Math.Clamp(cfg.GetValue("look","table5",5).AsInt32(),0,5);
         volume=Math.Clamp(cfg.GetValue("audio","volume",.8f).AsSingle(),0,1);
         mute=cfg.GetValue("audio","mute",false).AsBool();
         AddChild(sound); AddChild(effects);
@@ -49,11 +49,11 @@ public partial class Main : Node2D
     }
     void Save()
     {
-        cfg.SetValue("look","deck",deck); cfg.SetValue("look","table",table);
+        cfg.SetValue("look","deck5",deck); cfg.SetValue("look","table5",table);
         cfg.SetValue("audio","volume",volume); cfg.SetValue("audio","mute",mute);
         cfg.SetValue("audio","musicMuted",musicMuted);
-        cfg.SetValue("display","size",chosen);
-        cfg.SetValue("look","custom",usePhoto);
+
+        cfg.SetValue("look","custom5",usePhoto);
         cfg.SetValue("audio","music",musicLevel); cfg.Save(save); Gain();
     }
     // Generate a papery dealing sound and five plucked notes without asset files.
@@ -83,7 +83,7 @@ public partial class Main : Node2D
     }
     void Gain(){
         float level=mute?0:volume;
-        effects.VolumeDb=sound.VolumeDb=shuffle.VolumeDb=Mathf.LinearToDb(Math.Max(.00001f,level));
+        chorus.VolumeDb=effects.VolumeDb=sound.VolumeDb=shuffle.VolumeDb=Mathf.LinearToDb(Math.Max(.00001f,level));
         music.VolumeDb=Mathf.LinearToDb(Math.Max(.00001f,musicMuted?0f:level*musicLevel));
     }
     void Note(int i){
@@ -174,6 +174,7 @@ public partial class Main : Node2D
         if(chat.Count>0){(speaker,comment)=chat.Dequeue(); talking=4.875f;}
     }
     void Deal(){
+        laugh=0;chorus.Stop();
         game.Deal(); marked.Clear(); received.Clear(); dealt=0;
         mode=Mode.Deal; delay=.95f; shuffle.Play(); chat.Clear(); talking=0;
         Exchange(1+(game.Round-1)%3,banter[NextTopic()]);
@@ -199,12 +200,18 @@ public partial class Main : Node2D
         else if(first)Exchange(seat,Random.Shared.Next(2)==0?new[]{"Hearts are open!","There goes the peace."}:new[]{"First heart!","That changes things."});
         mode=game.Trick.Count==4?Mode.Take:Mode.Play;
         delay=mode==Mode.Take?1.3f:.64f;
+        // Wait until all four cards are known before choosing the three laughing seats.
+        if(mode==Mode.Take && game.Trick.Any(m=>m.card==36)){
+            unlucky=game.Winner.seat; laugh=delay=1.85f;
+            chat.Clear();talking=0;chorus.Play();
+        }
     }
     // A single clock controls dealing, CPU moves and trick collection. Settings pause it.
     public override void _Process(double delta){
         float dt=(float)delta; QueueRedraw();
         if(shuffle.StreamPaused!=settings)shuffle.StreamPaused=settings;
-        if(!settings)time+=dt;
+        if(chorus.StreamPaused!=settings)chorus.StreamPaused=settings;
+        if(!settings){time+=dt;laugh=Math.Max(0,laugh-dt);}
         if(settings)return;
         UpdateToys(dt); Talk(dt); delay-=dt;
         if(delay>0)return;
@@ -220,7 +227,7 @@ public partial class Main : Node2D
             mode=game.Completed==13?Mode.Score:Mode.Play;delay=.8f;
         }
     }
-    void Toggle(){design=choosing=false;settings=!settings;rules=confirm=drag=false;Save();actions.Clear();}
+    void Toggle(){design=false;settings=!settings;rules=confirm=drag=false;Save();actions.Clear();}
     void Slider(){
         float value=Math.Clamp((mouse.X-535)/370,0,1);
         if(musicDrag)musicLevel=value;else volume=value; Gain();
@@ -236,7 +243,7 @@ public partial class Main : Node2D
         if(!settings&&mode!=Mode.Menu&&ToyInput(e))return;
         if(e is InputEventKey k&&k.Pressed&&!k.Echo){
             if(k.Keycode==Key.F10)Help();
-            if(k.Keycode==Key.Escape){if(rules)Help();else if(settings&&choosing)choosing=false;else if(settings&&design)design=false;else Toggle();actions.Clear();}
+            if(k.Keycode==Key.Escape){if(rules)Help();else if(settings&&design)design=false;else Toggle();actions.Clear();}
             if(k.Keycode==Key.F11)GetWindow().Mode=GetWindow().Mode==Window.ModeEnum.Fullscreen?Window.ModeEnum.Windowed:Window.ModeEnum.Fullscreen;
         }
         if(e is InputEventMouseMotion m){mouse=m.Position;if(drag)Slider();}
@@ -250,7 +257,7 @@ public partial class Main : Node2D
     }
 
     // Drawing coordinates refer to a 1440 by 900 canvas. Godot scales input with it.
-    readonly Font font=ThemeDB.FallbackFont;
+    Font font=ThemeDB.FallbackFont;
     const string gold="f5cb7e",paper="fff3d8",ink="102a33",deep="09232b",soft="b4d8cf";
     static Color C(string s)=>new(s);
     static Rect2 R(V p,float w,float h)=>new(p-new V(w,h)/2,new V(w,h));
@@ -266,6 +273,8 @@ public partial class Main : Node2D
         DrawStyleBox(style,R(p,w,h));
     }
     void Text(string s,V p,int size=22,string color=paper){
+        if(color==paper||color==gold||color==soft)
+            DrawStringOutline(font,p+new V(-font.GetStringSize(s,HorizontalAlignment.Left,-1,size).X/2,(font.GetAscent(size)-font.GetDescent(size))/2),s,HorizontalAlignment.Left,-1,size,4,C("061621cb"));
         float w=font.GetStringSize(s,HorizontalAlignment.Left,-1,size).X;
         DrawString(font,p+new V(-w/2,(font.GetAscent(size)-font.GetDescent(size))/2),s,HorizontalAlignment.Left,-1,size,C(color));
     }
@@ -273,15 +282,18 @@ public partial class Main : Node2D
     void Line(V a,V b,string color,float width=2)=>DrawLine(a,b,C(color),width,true);
     void Button(string s,V p,float w,Action click,bool primary=false,bool on=true,int height=50){
         var rect=R(p,w,height);bool hover=on&&rect.HasPoint(mouse);
-        Box(p,w,height,primary?(hover?"ffdf9d":gold):(hover?"26515a":deep),13,primary?gold:"527174");
-        Text(s,p,20,!on?"769699":primary?ink:paper);
+        Box(p+V.Down*6,w+2,height,"02161b88",12);
+        Box(p+V.Down*4,w,height,on?"876747":"535e4b",11);
+        Box(p,w,height,!on?"a1af93":hover?"ffe6ab":primary?"f4cb82":"e3d3ae",11,on?"ffebbd":"b1bfa5");
+        Line(p+new V(-w/2+11,3-height/2),p+new V(w/2-11,3-height/2),"ffffff57",1);
+        Text(s,p,20,on?"153b39":"33564f");
         if(on)actions.Add((rect,click));
     }
     void Backdrop(){
         DrawRect(new Rect2(0,0,1440,900),C(felt[table]));
-        if(usePhoto){
-            DrawTextureRect(photo,new Rect2(0,0,1440,900),false);
-            DrawRect(new Rect2(0,0,1440,900),C("00141e88"));
+        if(usePhoto||table>=4){
+            Surface(new Rect2(0,0,1440,900));
+            DrawRect(new Rect2(0,0,1440,900),C("00141e18"));
         }
         for(int i=0;i<30;i++){
             float d=i*12;
@@ -320,6 +332,7 @@ public partial class Main : Node2D
         string bg=deck==2?"202039":deck==1?"fffdf7":paper;
         Box(p+new V(1,4),94,132,"00121c60",9);
         if(highlight)Box(p,102,140,gold,11);
+        if(deck==3){NightCard(p,c);if(dim)Box(p,94,132,"00051266",8);return;}
         if(c<0){
             Box(p,94,132,new[]{"943846","203f78","302443"}[deck],9,"fae2aa");
             Box(p,82,120,"00000000",6,"efca8eaa");
@@ -355,6 +368,8 @@ public partial class Main : Node2D
     }
     // Each portrait has its own silhouette, eye timing and mouth animation.
     void Face(int i,V p){
+        bool laughing=laugh>0&&i!=unlucky;
+        if(laughing)p.Y-=7*Math.Abs(MathF.Sin(14*laugh+i));
         bool struck=retort[i]>0;
         bool speaking=struck||speaker==i&&talking>0;
         if(struck)p.X+=18*MathF.Sin(55*retort[i])*Math.Max(0,(retort[i]-4.1f)/.4f);
@@ -373,18 +388,25 @@ public partial class Main : Node2D
         bool blink=retort[i]>4.2f||(time+i*.81f)%(3.3f+i*.35f)<.13f;
         for(int s=-1;s<=1;s+=2){
             V eye=p+new V(13*s,1);
-            if(blink)Line(eye+V.Left*6,eye+V.Right*6,ink,3);
+            if(laughing)DrawArc(eye+V.Down*4,7,3.5f,5.93f,16,C(ink),3,true);
+            else if(blink)Line(eye+V.Left*6,eye+V.Right*6,ink,3);
             else{Dot(eye,7,"fffaf0");Dot(eye+new V(MathF.Sin(time*1.5f+i)*2,1),4,ink);Dot(eye+new V(1,-1),1,"ffffff");}
             Line(eye+new V(-6,-10),eye+new V(6,-10+s*(speaking?4:1)),hair,3);
             if(i==0)DrawArc(eye,11,0,Mathf.Tau,24,C(ink),2,true);
             if(i==3)Line(p+new V(0,11),p+new V(s*13,14),hair,6);
         }
-        if(speaking)Box(p+V.Down*20,16,8+5*MathF.Sin(time*23), "562330",5);
+        if(laughing){
+            Dot(p+V.Down*20,8+2*MathF.Sin(laugh*26+i),"531833");
+            Box(p+V.Down*16,13,4,paper,2);
+        }
+        else if(laugh>0)DrawArc(p+V.Down*29,10,3.8f,5.64f,20,C("66332a"),3,true);
+        else if(speaking)Box(p+V.Down*20,16,8+5*MathF.Sin(time*23), "562330",5);
         else DrawArc(p+V.Down*11,11,.72f,2.42f,20,C("66332a"),3,true);
     }
     void Bubble(int i,V p){
         string comment=this.comment;
-        if(retort[i]>0)comment=insults[i][Math.Clamp((int)((4.5f-retort[i])/1.5f),0,2)];
+        if(laugh>0)comment=i==unlucky?"Oh no…":new[]{"Ha ha!","Ha ha ha!","Hee hee!","Ho ho!"}[i];
+        else if(retort[i]>0)comment=insults[i][Math.Clamp((int)((4.5f-retort[i])/1.5f),0,2)];
         else if(speaker!=i||talking<=0)return;
         int size=18;
         while(size>13&&font.GetStringSize(comment,HorizontalAlignment.Left,-1,size).X>226)size--;
@@ -402,6 +424,7 @@ public partial class Main : Node2D
         Text("F10   Help      /      F11   Full screen      /      Esc   Settings",new V(720,811),17,soft);
     }
     void Home(){
+        laugh=0;chorus.Stop();
         ClearToys();mode=Mode.Menu; settings=rules=confirm=drag=false;
         game=new();talking=0; sound.Stop(); shuffle.Stop();chat.Clear(); Save();
     }
@@ -441,7 +464,7 @@ public partial class Main : Node2D
         if(mode!=Mode.Menu)Button("Return to Main Menu",new V(720,574),410,()=>{if(mode==Mode.Score&&game.Over)Home();else confirm=true;});
         Text("F10   Help      /      F11   Full screen",new V(720,650),17,soft);
         Button(mode==Mode.Menu?"Back":"Resume",new V(454,748),152,Toggle,true,true,40);
-        Resolution();
+
     }
     void Track(bool song,int y,float v){
         Text((song?"Music":"Master")+" volume     "+Math.Round(v*100)+"%",new V(720,y-42),20);
@@ -539,9 +562,9 @@ public partial class Main : Node2D
         for(int i=3;i>=0;i--)Seat(i);
         if(mode==Mode.Score){Score();return;}
         if(mode==Mode.Pass){
-            Text("Pass "+new[]{"","left","across","right"}[game.Shift]+" to "+names[game.Shift],new V(720,359),33,gold);
-            Text("Choose three cards from your hand",new V(720,413),21);
-            Button($"Pass cards    {marked.Count} / 3",new V(720,488),302,Pass,true,marked.Count==3);
+            Text("Pass "+new[]{"","left","across","right"}[game.Shift],new V(720,359),33,gold);
+            Text("To "+names[game.Shift],new V(720,413),21);
+            Button($"Pass cards · {marked.Count}/3",new V(720,488),244,Pass,true,marked.Count==3);
             return;
         }
         foreach(var move in game.Trick)Card(played[move.seat],move.card,false,mode==Mode.Take&&move.seat==game.Winner.seat);
@@ -554,5 +577,6 @@ public partial class Main : Node2D
         actions.Clear();Backdrop();
         if(mode==Mode.Menu)Menu();else {Table();DrawToys();}
         if(settings)Options();
+        Text("v5.0",new V(1390,866),15,"ffefd78a");
     }
 }

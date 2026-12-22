@@ -1,5 +1,13 @@
 # Quartet changelog
 
+## Windows v5.0 — Night Eyes
+
+- Added Night Eyes as the default deck. The club queen and king adapt the diamond portraits with club indices.
+- Added Table 1 and its darker Dusk variant. Dusk is the interim default pending Table 2.
+- Added animated laughs and sound for the three players who avoid the queen of spades.
+- Updated typography and buttons, added a persistent version label and removed the resolution selector.
+- Existing volume preferences and imported table files are retained. Design selections start fresh in v5.
+
 ## Windows v4
 
 - Compact Resume button and a five-choice resolution dropdown.

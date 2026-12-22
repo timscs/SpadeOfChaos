@@ -1,7 +1,10 @@
 config_version=5
 
 [application]
-config/name="Quartet"
+config/name="Spades of Chaos"
+config/version="8.0"
+config/use_custom_user_dir=true
+config/custom_user_dir_name="Godot/app_userdata/Quartet"
 run/main_scene="res://Main.tscn"
 config/features=PackedStringArray("4.4", "C#", "GL Compatibility")
 [display]

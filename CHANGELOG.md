@@ -1,4 +1,10 @@
-# Quartet changelog
+# Spades of Chaos changelog
+
+## Windows v8.0 — 23 December 2026
+
+- Renamed the game, window and executable to Spades of Chaos. Existing settings and custom tables use the same folder.
+- Added Mystic, Time and Velvet. Universe remains the default and replaces retired Table 1 in saved preferences.
+- Replaced the queen of spades laugh with a higher-pitched synthetic giggle at half the previous RMS level.
 
 ## Windows v7.0 — 23 December 2026
 

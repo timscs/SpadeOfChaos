@@ -10,8 +10,8 @@ public partial class Main : Node2D
     Mode mode;
     Hearts game=new();
     readonly string[] names={"You","Miles","Ella","Duke"};
-    readonly string[] decks={"Quartet","Classic","Noir","Night Eyes"}, tables={"Emerald","Midnight","Burgundy","Charcoal","Table 1","Universe"};
-    readonly string[] felt={"115850","1c4264","682c45","363945","101621","101621"};
+    readonly string[] decks={"Quartet","Classic","Noir","Night Eyes"}, tables={"Emerald","Midnight","Burgundy","Charcoal","Universe","Mystic","Time","Velvet"};
+    readonly string[] felt={"115850","1c4264","682c45","363945","101621","101621","101621","101621"};
     readonly V[] seats={new(720,792),new(106,456),new(720,114),new(1334,434)};
     readonly V[] faces={new(112,751),new(106,183),new(995,97),new(1334,677)};
     readonly V[] played={new(720,502),new(610,414),new(720,326),new(830,414)};
@@ -35,7 +35,9 @@ public partial class Main : Node2D
         noFaces=cfg.GetValue("play","noFaces",false).AsBool();
         noShuffle=cfg.GetValue("audio","noShuffle",false).AsBool(); InitNight();
         deck=Math.Clamp(cfg.GetValue("look","deck5",3).AsInt32(),0,3);
-        table=Math.Clamp(cfg.GetValue("look","table5",5).AsInt32(),0,5);
+        int previous=cfg.GetValue("look","table5",5).AsInt32();
+        table=Array.IndexOf(tables,cfg.GetValue("look","tableName","").AsString());
+        if(table<0)table=previous>=0&&previous<4?previous:4;
         volume=Math.Clamp(cfg.GetValue("audio","volume",.8f).AsSingle(),0,1);
         mute=cfg.GetValue("audio","mute",false).AsBool();
         AddChild(sound); AddChild(effects);
@@ -55,7 +57,7 @@ public partial class Main : Node2D
         cfg.SetValue("play","noChat",noChat);
         cfg.SetValue("play","noFaces",noFaces);
         cfg.SetValue("audio","noShuffle",noShuffle);
-        cfg.SetValue("look","deck5",deck); cfg.SetValue("look","table5",table);
+        cfg.SetValue("look","deck5",deck); cfg.SetValue("look","tableName",tables[table]);
         cfg.SetValue("audio","volume",volume); cfg.SetValue("audio","mute",mute);
         cfg.SetValue("audio","musicMuted",musicMuted);
 
@@ -428,7 +430,7 @@ public partial class Main : Node2D
     void Menu(){
         if(noFaces){for(int i=0;i<4;i++)Pip(new V(555+110*i,230),i,32,i%2==0?soft:gold);}
         else for(int i=0;i<4;i++)Face(i,new V(525+130*i,208+Math.Abs(i-1.5f)*20));
-        Text("Q U A R T E T",new V(720,339),75,gold);
+        Text("Spades of Chaos",new V(720,339),75,gold);
         Text("T H E   C A R D   R O O M",new V(720,408),18,soft);
         // Add another game here when its scene is available.
         Button("Hearts",new V(720,511),340,()=>{game=new();Deal();},true);
@@ -645,6 +647,6 @@ public partial class Main : Node2D
         actions.Clear();Backdrop();
         if(mode==Mode.Menu)Menu();else {Table();DrawToys();}
         if(settings)Options();
-        Text("v7.0",new V(1390,866),15,"ffefd78a");
+        Text("v8.0",new V(1390,866),15,"ffefd78a");
     }
 }

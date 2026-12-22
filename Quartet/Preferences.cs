@@ -48,7 +48,7 @@ public partial class Main {
                 imports.Remove(path);
         }
         photo?.Dispose();photo=null;photoIndex=-1;
-        if(usePhoto)table=5;
+        if(usePhoto)table=4;
         usePhoto=false;
         feedback=imports.Count==0?"Custom tables cleared. Original files kept.":"Some copies could not be cleared. Try again.";
         Save();

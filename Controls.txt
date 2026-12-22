@@ -1,6 +1,6 @@
-QUARTET   /   Windows x64   /   Hearts
+SPADES OF CHAOS   /   Windows x64   /   Hearts
 
-Extract the entire ZIP to a folder, then open Quartet.exe. Keep Quartet.pck and
+Extract the entire ZIP to a folder, then open Spades of Chaos.exe. Keep Spades of Chaos.pck and
 data_Quartet_windows_x86_64 next to the executable. No browser or separate
 Godot or .NET installation is needed.
 
@@ -20,10 +20,11 @@ General
   These preferences are saved automatically. After five seconds on your
   turn, move the mouse over any card to stop the wave for this turn.
   Resize the window by dragging its borders. Alt+F4 closes the game.
-  Night Eyes and Universe are the defaults. The v7.0 label stays visible.
+  Night Eyes and Universe are the defaults. The v8.0 label stays visible.
 
 Design
   Click the paintbrush, then Deck or Table to cycle the available styles.
+  Universe, Mystic, Time and Velvet are built-in picture tables.
   Click + beside Table to import a PNG, JPEG or WebP.
   Images fill the table with a centre crop. A 16:10 picture works best.
   Cycle through the built-in tables and imported pictures with Table.

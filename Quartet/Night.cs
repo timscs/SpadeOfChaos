@@ -3,7 +3,7 @@ using System;
 using System.IO;
 using V=Godot.Vector2;
 public partial class Main {
-    readonly Texture2D[] sheets=new Texture2D[5], surfaces=new Texture2D[2];
+    readonly Texture2D[] sheets=new Texture2D[5], surfaces=new Texture2D[4];
     readonly AudioStreamPlayer chorus=new();
     float laugh;
     int unlucky;
@@ -21,7 +21,7 @@ public partial class Main {
     void InitNight(){
         font=new FontFile{Data=Art("ui.ttf")};
         for(int i=0;i<5;i++)sheets[i]=Picture("s"+i);
-        surfaces[0]=Picture("t1"); surfaces[1]=Picture("universe");
+        for(int i=0;i<surfaces.Length;i++)surfaces[i]=Picture(tables[i+4]);
         AddChild(chorus);
         chorus.Stream=LaughTrack();
     }
@@ -64,29 +64,45 @@ public partial class Main {
         DrawTextureRect(usePhoto?photo:surfaces[table-4],r,false);
         if(!preview)DrawRect(r,C("06122166"));
     }
-    // Three staggered voices, each with its own pitch glide and vowel resonances.
+    // A breathy, rising "e-he-he" with a softer descending answer.
     static AudioStreamWav LaughTrack(){
-        byte[] bytes=new byte[2*33075];
-        var rng=new Random(42);
-        for(int i=0;i<bytes.Length/2;i++){
-            double sum=0;
-            for(int v=0;v<3;v++){
-                double t=i/22050.0-.09*v;
-                if(t<0)continue;
-                double period=.215+.019*v,u=t%period;
-                if(t>=period*5||u>.18)continue;
-                double pitch=(142+54*v)*(1.18-.22*t);
-                double phase=Math.Tau*pitch*(u-1.5*u*u);
-                double env=Math.Pow(Math.Sin(Math.PI*u/.18),1.5)*(1-.55*t);
-                double voice=0;
-                for(int h=1;h<=14;h++){
-                    double f=h*pitch*(1-3*u);
-                    voice+=Math.Sin(h*phase)*(.45/h+Math.Exp(-Math.Pow((f-780)/155,2))*.4+.25*Math.Exp(-Math.Pow((f-1240)/180,2)));
+        const int rate=22050;
+        var samples=new double[rate*3/2];
+        var rng=new Random(57);
+        double[] starts={.02,.171,.312,.493,.755,.916,1.105};
+        double[] notes={315,378,426,388,397,359,318};
+        double[] durations={.143,.125,.139,.185,.136,.151,.226};
+        double[] strength={.63,.87,1,.79,.73,.57,.36};
+        static double Resonance(double f,double centre,double width)=>Math.Exp(-Math.Pow((f-centre)/width,2));
+        for(int j=0;j<starts.Length;j++){
+            double phase=0,breath=0;
+            for(int k=0;k<durations[j]*rate;k++){
+                double u=k/(durations[j]*rate);
+                double pitch=notes[j]*(.96+.15*Math.Sin(Math.PI*Math.Pow(u,.66))-.19*u*u+.012*Math.Sin(24*u));
+                phase+=Math.Tau*pitch/rate;
+                double open=Math.Sin(Math.PI*u);
+                double vowel=0;
+                for(int h=1;h<=12;h++){
+                    double f=pitch*h;
+                    double weight=.52/Math.Pow(h,1.4)+.38*Resonance(f,465+195*open,170)
+                        +.18*Resonance(f,2460-310*open,260)+.065*Resonance(f,3210,310);
+                    vowel+=weight*Math.Sin(phase*h);
                 }
-                sum+=env*(voice+.09*(rng.NextDouble()-.5));
+                breath=.52*breath+.48*(2*rng.NextDouble()-1);
+                double voice=Math.Min(1,Math.Max(0,(u-.09)*7));
+                samples[(int)(rate*starts[j])+k]+=strength[j]*Math.Pow(open,1.32)*
+                    (voice*vowel+breath*(.06+.68*Math.Exp(-Math.Pow((u-.13)/.095,2))));
             }
-            short x=(short)(Math.Tanh(sum)*11000);bytes[i*2]=(byte)x;bytes[i*2+1]=(byte)(x>>8);
         }
-        return new AudioStreamWav{Data=bytes,MixRate=22050,Format=AudioStreamWav.FormatEnum.Format16Bits};
+        // Match half of the v7 laugh's 3422 RMS without affecting other sound channels.
+        double energy=0;
+        foreach(double s in samples)energy+=s*s;
+        double gain=1711/Math.Sqrt(energy/samples.Length);
+        byte[] bytes=new byte[samples.Length*2];
+        for(int i=0;i<samples.Length;i++){
+            short x=(short)Math.Clamp(Math.Round(gain*samples[i]),-32767,32767);
+            bytes[2*i]=(byte)x;bytes[2*i+1]=(byte)(x>>8);
+        }
+        return new AudioStreamWav{Data=bytes,MixRate=rate,Format=AudioStreamWav.FormatEnum.Format16Bits};
     }
 }

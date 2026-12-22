@@ -1,6 +1,6 @@
-# Quartet for Windows
+# Spades of Chaos for Windows
 
-See [CHANGELOG.md](CHANGELOG.md) for Windows v7 changes and shortcuts.
+See [CHANGELOG.md](CHANGELOG.md) for Windows v8 changes and shortcuts.
 
 Native Godot 4.4.1 .NET and C# port of Hearts Quartet web v2.1.
 Open Quartet/project.godot in the .NET edition with .NET 8 SDK installed.

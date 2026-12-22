@@ -9,9 +9,19 @@ Click a selected card again to deselect it. Received cards have gold borders.
 Click a playable card to play it. Small cards by each hand show the hearts
 and queen of spades taken this round. Totals update after all 13 tricks.
 
-Esc opens or closes settings and pauses play while open. Click Deck or Table
-to cycle designs. F11 toggles full screen. Settings > Return to Main Menu ends
-the match after confirmation. Exit is on the main menu.
-Preferences are in %APPDATA%\Godot\app_userdata\Quartet\quartet.cfg.
-Player comments appear as text with animated portraits.
-F10 opens and closes help. The cog opens settings. Both speaker icons toggle master mute. Music has its own slider under master volume.
+Esc or the cog opens Settings and pauses the table. F10 opens Help.
+F11 toggles full screen. Return to Main Menu asks before ending a match.
+
+General
+  The top speaker mutes everything. The second mutes music only.
+  Resolution sets the game window size and leaves full screen. It lists
+  monitor modes from 800 x 500 up to the current desktop dimensions.
+  At desktop size the window is borderless. Alt+F4 closes the game.
+
+Design
+  Click the paintbrush, then Deck or Table to cycle the available styles.
+  Click the picture beside Table to import a PNG, JPEG or WebP.
+  Images fill the table with a centre crop. A 16:10 picture works best.
+  Table cycles through the built-in designs and your most recent picture.
+  The game stores a copy as custom-table.png next to quartet.cfg in
+  %APPDATA%\Godot\app_userdata\Quartet. The original file is untouched.

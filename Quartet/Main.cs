@@ -40,7 +40,7 @@ public partial class Main : Node2D
         AddChild(music); music.Stream=Sample("Lounge",true);
         AddChild(shuffle); shuffle.Stream=Sample("Shuffle",false);
         for(int i=0;i<6;i++)clips[i]=Clip(i);
-        Gain(); music.Play();
+        InitOptions(); Gain(); music.Play();
     }
     public override void _Notification(int what){if(what==NotificationWMCloseRequest)QuitGame();}
     async void QuitGame(){
@@ -51,6 +51,9 @@ public partial class Main : Node2D
     {
         cfg.SetValue("look","deck",deck); cfg.SetValue("look","table",table);
         cfg.SetValue("audio","volume",volume); cfg.SetValue("audio","mute",mute);
+        cfg.SetValue("audio","musicMuted",musicMuted);
+        cfg.SetValue("display","size",chosen);
+        cfg.SetValue("look","custom",usePhoto);
         cfg.SetValue("audio","music",musicLevel); cfg.Save(save); Gain();
     }
     // Generate a papery dealing sound and five plucked notes without asset files.
@@ -81,14 +84,24 @@ public partial class Main : Node2D
     void Gain(){
         float level=mute?0:volume;
         sound.VolumeDb=shuffle.VolumeDb=Mathf.LinearToDb(Math.Max(.00001f,level));
-        music.VolumeDb=Mathf.LinearToDb(Math.Max(.00001f,level*musicLevel));
+        music.VolumeDb=Mathf.LinearToDb(Math.Max(.00001f,musicMuted?0f:level*musicLevel));
     }
     void Note(int i){
         if(mute||volume==0)return;
         sound.Stream=clips[i]; sound.Play();
     }
     readonly Queue<(int who,string line)> chat=new();
-    int topic;
+    readonly Queue<int> topics=new();
+    int lastTopic=-1;
+    int NextTopic(){
+        if(topics.Count==0){
+            var order=Enumerable.Range(0,banter.Length).ToArray();
+            Random.Shared.Shuffle(order);
+            if(order[0]==lastTopic)(order[0],order[1])=(order[1],order[0]);
+            foreach(int n in order)topics.Enqueue(n);
+        }
+        return lastTopic=topics.Dequeue();
+    }
     readonly string[][] banter={
         new[]{"Anyone for jazz?","Only if you lead.","I was afraid of that."},
         new[]{"Who shuffled?","Why, good hand?","Ask me in a minute."},
@@ -101,7 +114,50 @@ public partial class Main : Node2D
         new[]{"Who's keeping score?","I am. Want to know?","On second thought…"},
         new[]{"One more song?","Make it a slow one.","I need time to think."},
         new[]{"Any advice?","Keep your score low.","Very helpful."},
-        new[]{"You look confident.","It's the hat.","Can I borrow it?"}
+        new[]{"You look confident.","It's the hat.","Can I borrow it?"},
+        new[]{"Who ate the last biscuit?","Depends. Which biscuit?","The one on your shirt."},
+        new[]{"Did you hear that?","The piano?","No, my luck running out."},
+        new[]{"Do you play the drums?","Only on the table.","Yes. We noticed."},
+        new[]{"I used to play bass.","What happened?","Got tired of carrying it."},
+        new[]{"Any requests?","A quiet number.","You're looking at my score."},
+        new[]{"Fancy a rematch?","Already?","I'm planning ahead."},
+        new[]{"Keep a straight face.","This is my straight face.","Oh dear."},
+        new[]{"Ever played for money?","Once. Lost a dollar.","Still paying it off?"},
+        new[]{"I need a new strategy.","Tried winning?","That's plan B."},
+        new[]{"Is that coffee fresh?","It was this morning.","Which morning?"},
+        new[]{"What's for dinner?","Depends who wins.","Toast again, then."},
+        new[]{"I dreamt I won last night.","How did you do it?","I woke up too soon."},
+        new[]{"Who taught you Hearts?","My gran.","Is she free to coach?"},
+        new[]{"I brought my lucky coin.","Does it work?","Ask me after this."},
+        new[]{"Nice hat, Miles.","It's his thinking cap.","Needs new batteries."},
+        new[]{"Where's the band?","On a break.","We're the interval act."},
+        new[]{"I love this table.","It's mutual.","It keeps all my cards."},
+        new[]{"How's the weather?","Cloudy.","Chance of hearts?"},
+        new[]{"I could use a holiday.","Beach or mountains?","Anywhere without queens."},
+        new[]{"I'm writing a song.","What's it called?","Thirteen Reasons to Fold."},
+        new[]{"I nearly joined a band.","What did you play?","The doorbell. No answer."},
+        new[]{"Do you take sugar?","Two, thanks.","That's my kind of score."},
+        new[]{"Did you mark the deck?","Only out of ten.","Solid eight."},
+        new[]{"Anyone know a good joke?","My last hand.","That's a bit dark."},
+        new[]{"You tapping in time?","I'm counting.","With both feet?"},
+        new[]{"Are we playing teams?","Sure. Me and my luck.","So you're on your own."},
+        new[]{"I see a pattern.","In the cards?","On the table."},
+        new[]{"Do you believe in luck?","Only when I'm winning.","And when you're losing?","Bad shuffling."},
+        new[]{"Someone's very quiet.","I'm thinking.","Carry on. I'll wait."},
+        new[]{"I can read minds.","What am I thinking?","Something about cards."},
+        new[]{"What time is it?","Half past a trick.","My watch says lunch."},
+        new[]{"New shoes?","How can you tell?","You stopped squeaking."},
+        new[]{"Can you whistle?","Only in tune.","That's a welcome change."},
+        new[]{"Have we met before?","At the jazz club?","You owe me a dance!"},
+        new[]{"Is that your lucky seat?","It was when I sat down."},
+        new[]{"I should write a book.","About winning?","It'd be a short one."},
+        new[]{"Tea's gone cold.","Call it iced tea.","Now it costs more."},
+        new[]{"What's your best suit?","Navy blue.","I walked into that."},
+        new[]{"Do we have a curfew?","Midnight.","One more hand, then."},
+        new[]{"Who chose this tune?","I did.","Good choice. Play it twice."},
+        new[]{"I fancy a slice of cake.","We're out of forks.","I've got two hands."},
+        new[]{"Found my lucky socks.","Both of them?","Different colours, though."},
+        new[]{"The cat stole my chair.","Where's the cat now?","Dealing next round."}
     };
     void Exchange(int who,params string[] lines){
         if(chat.Count>0)return;
@@ -111,23 +167,23 @@ public partial class Main : Node2D
     void Talk(float dt){
         talking-=dt;
         if(mode==Mode.Menu||mode==Mode.Score||talking>0)return;
-        if(chat.Count==0&&talking< -2.4f){
-            int n=topic++%banter.Length;
+        if(chat.Count==0&&talking< -6f){
+            int n=NextTopic();
             Exchange(n==11?2:n==3?1:Random.Shared.Next(1,4),banter[n]);
         }
-        if(chat.Count>0){(speaker,comment)=chat.Dequeue(); talking=1.95f;}
+        if(chat.Count>0){(speaker,comment)=chat.Dequeue(); talking=4.875f;}
     }
     void Deal(){
         game.Deal(); marked.Clear(); received.Clear(); dealt=0;
         mode=Mode.Deal; delay=.95f; shuffle.Play(); chat.Clear(); talking=0;
-        Exchange(1+(game.Round-1)%3,game.Round==1?new[]{"Ready for a hand?","Go easy on me.","No promises!"}:banter[topic++%banter.Length]);
+        Exchange(1+(game.Round-1)%3,banter[NextTopic()]);
     }
     void Pass(){
         if(marked.Count!=3)return;
         var old=game.Hands[0].ToArray();
         game.Pass(marked); marked.Clear();
         received.UnionWith(game.Hands[0].Except(old));
-        mode=Mode.Play; delay=.85f; Note(4); Exchange(0,"Three for you!","Should I be worried?");
+        mode=Mode.Play; delay=.85f; Note(4); Exchange(0,Random.Shared.Next(3) switch {0=>new[]{"Three for you!","Should I be worried?"},1=>new[]{"A little present.","Did you keep the receipt?"},_=>new[]{"Special delivery.","Please be low cards."}});
     }
     void Choose(int c){
         if(mode==Mode.Pass){
@@ -139,14 +195,16 @@ public partial class Main : Node2D
         int seat=game.Turn;
         bool first=c>=39&&!game.Broken;
         game.Play(c); received.Remove(c); Note(1+c/13);
-        if(c==36){chat.Clear();Exchange(seat,"Royal delivery!","Can we refuse it?");}
-        else if(first)Exchange(seat,"Hearts are open!","There goes the peace.");
+        if(c==36){chat.Clear();Exchange(seat,Random.Shared.Next(3) switch {0=>new[]{"Royal delivery!","Can we refuse it?"},1=>new[]{"Here comes trouble.","Thirteen kinds of it!"},_=>new[]{"Your Majesty…","Somebody take a bow."}});}
+        else if(first)Exchange(seat,Random.Shared.Next(2)==0?new[]{"Hearts are open!","There goes the peace."}:new[]{"First heart!","That changes things."});
         mode=game.Trick.Count==4?Mode.Take:Mode.Play;
         delay=mode==Mode.Take?1.3f:.64f;
     }
     // A single clock controls dealing, CPU moves and trick collection. Settings pause it.
     public override void _Process(double delta){
-        float dt=(float)delta; time+=dt; QueueRedraw();
+        float dt=(float)delta; QueueRedraw();
+        if(shuffle.StreamPaused!=settings)shuffle.StreamPaused=settings;
+        if(!settings)time+=dt;
         if(settings)return;
         Talk(dt); delay-=dt;
         if(delay>0)return;
@@ -162,7 +220,7 @@ public partial class Main : Node2D
             mode=game.Completed==13?Mode.Score:Mode.Play;delay=.8f;
         }
     }
-    void Toggle(){settings=!settings;rules=confirm=drag=false;Save();actions.Clear();}
+    void Toggle(){design=choosing=false;settings=!settings;rules=confirm=drag=false;Save();actions.Clear();}
     void Slider(){
         float value=Math.Clamp((mouse.X-535)/370,0,1);
         if(musicDrag)musicLevel=value;else volume=value; Gain();
@@ -174,9 +232,10 @@ public partial class Main : Node2D
         drag=false;Save();actions.Clear();
     }
     public override void _Input(InputEvent e){
+        if(picker.Visible)return;
         if(e is InputEventKey k&&k.Pressed&&!k.Echo){
             if(k.Keycode==Key.F10)Help();
-            if(k.Keycode==Key.Escape){if(rules)Help();else Toggle();}
+            if(k.Keycode==Key.Escape){if(rules)Help();else if(settings&&choosing)choosing=false;else if(settings&&design)design=false;else Toggle();actions.Clear();}
             if(k.Keycode==Key.F11)GetWindow().Mode=GetWindow().Mode==Window.ModeEnum.Fullscreen?Window.ModeEnum.Windowed:Window.ModeEnum.Fullscreen;
         }
         if(e is InputEventMouseMotion m){mouse=m.Position;if(drag)Slider();}
@@ -219,6 +278,10 @@ public partial class Main : Node2D
     }
     void Backdrop(){
         DrawRect(new Rect2(0,0,1440,900),C(felt[table]));
+        if(usePhoto){
+            DrawTextureRect(photo,new Rect2(0,0,1440,900),false);
+            DrawRect(new Rect2(0,0,1440,900),C("00141e88"));
+        }
         for(int i=0;i<30;i++){
             float d=i*12;
             DrawArc(new V(720,445),900-d,0,Mathf.Tau,96,new Color(0,.02f,.04f,.035f),13);
@@ -318,7 +381,9 @@ public partial class Main : Node2D
     }
     void Bubble(int i,V p){
         if(speaker!=i||talking<=0)return;
-        Box(p,244,44,paper,18); Text(comment,p,17,ink);
+        int size=18;
+        while(size>13&&font.GetStringSize(comment,HorizontalAlignment.Left,-1,size).X>226)size--;
+        Box(p,244,44,paper,18); Text(comment,p,size,ink);
     }
     void Menu(){
         for(int i=0;i<4;i++)Face(i,new V(525+130*i,208+Math.Abs(i-1.5f)*20));
@@ -337,7 +402,8 @@ public partial class Main : Node2D
     }
     void Options(){
         actions.Clear(); DrawRect(new Rect2(0,0,1440,900),C("011118c9"));
-        Box(new V(720,450),610,654,ink,24,gold);
+        if(!confirm&&!rules)Tabs();
+        Box(new V(720,450),750,710,ink,26,gold);
         if(rules){
             Text("How to play",new V(720,192),34,gold);
             string[] guide={
@@ -363,12 +429,15 @@ public partial class Main : Node2D
             Button("Return to Main Menu",new V(720,558),340,Home);
             return;
         }
+        if(design){DesignPage();return;}
+        if(choosing){SizePage();return;}
         Text("Settings",new V(720,172),34,gold);
         Button(mode==Mode.Menu?"Back":"Resume",new V(720,233),410,Toggle,true);
-        Track(false,334,volume); Icon(new V(898,292),false);
-        Track(true,426,musicLevel);
-        Button("Deck     <   "+decks[deck]+"   >",new V(720,492),410,()=>{deck=(deck+1)%3;Save();});
-        Button("Table     <   "+tables[table]+"   >",new V(720,555),410,()=>{table=(table+1)%4;Save();});
+        Track(false,334,volume); Icon(new V(965,334),false);
+        Track(true,436,musicLevel);Icon(new V(965,436),false,true);
+        Button("Resolution     "+SizeName(GetWindow().Size),new V(720,533),410,()=>{
+            sizes=DisplayModes.Read();page=0;choosing=true;
+        });
         if(mode!=Mode.Menu)Button("Return to Main Menu",new V(720,623),410,()=>{if(mode==Mode.Score&&game.Over)Home();else confirm=true;});
         Text("F10   Help",new V(720,693),18,gold);
         Text("F11   Toggle full screen",new V(720,728),17,soft);
@@ -380,11 +449,12 @@ public partial class Main : Node2D
         Dot(new V(535+370*v,y),11,paper);
         actions.Add((R(new V(720,y),406,38),()=>{musicDrag=song;drag=true;Slider();}));
     }
-    void Icon(V p,bool gear){
+    void Icon(V p,bool gear,bool song=false){
         var zone=R(p,48,48);
         string bg=zone.HasPoint(mouse)?"26515a":deep;
         Box(p,48,48,bg,14,"527174");
-        actions.Add((zone,gear?Toggle:Silence));
+        if(song)actions.Add((zone,()=>{musicMuted=!musicMuted;Save();}));
+        else actions.Add((zone,gear?Toggle:Silence));
         if(gear){
             for(int j=0;j<8;j++){
                 V d=V.Right.Rotated(j*Mathf.Tau/8);
@@ -394,9 +464,9 @@ public partial class Main : Node2D
         }
         Box(p+V.Left*11,8,12,paper,2);
         DrawColoredPolygon(new V[]{p+new V(-10,-5),p+new V(0,-13),p+new V(0,13),p+new V(-10,5)},C(paper));
-        if(mute||volume==0){
+        if(song?musicMuted||musicLevel==0:mute||volume==0){
             foreach(int d in new[]{-1,1})Line(p+new V(5,d*5),p+new V(15,-d*5),gold,3);
-        }else for(int j=0;j<Math.Ceiling(volume*3);j++)DrawArc(p,6+j*5,-.74f,.74f,16,C(paper),2.6f,true);
+        }else for(int j=0;j<Math.Ceiling((song?musicLevel:volume)*3);j++)DrawArc(p,6+j*5,-.74f,.74f,16,C(paper),2.6f,true);
     }
     void Silence(){mute=!mute;Save();Note(3);}
     // The maximum row is fourteen cards, including the queen. Keep every rank visible.

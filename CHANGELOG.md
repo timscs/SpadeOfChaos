@@ -1,5 +1,14 @@
 # Quartet changelog
 
+## Windows v3 — 2026-12-22
+
+- Added General and Design tabs to a larger settings panel. The paintbrush opens Deck, Table and a live preview.
+- Added a picture picker for local JPEG, PNG and WebP backgrounds. The game centre-crops the image to the table and saves a private copy.
+- Added an independent music mute button. Each speaker now sits beside its volume slider.
+- Paused the table animation as well as gameplay and dialogue while settings are open.
+- Added a resolution picker for window sizes supported by the current Windows monitor. Desktop settings remain unchanged.
+- Expanded the conversation pool from 12 to 55 exchanges, shuffled without repeats per cycle. Each line lasts 4.875 seconds, up from 1.95 seconds.
+
 ## Windows v2 — 2026-12-22
 
 ### Audio
